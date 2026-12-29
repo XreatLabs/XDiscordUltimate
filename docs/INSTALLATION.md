@@ -5,7 +5,7 @@
 | Requirement | Details |
 |-------------|---------|
 | Server | Spigot or Paper, Minecraft 1.16.5 - 26.x |
-| Java | 17 or newer (Java 21+ required by Minecraft 1.20.5+ and 26.x servers) |
+| Java | 16 or newer (Minecraft 1.18+ requires Java 17+, 1.20.5+ requires 21+, and 26.x requires 25+) |
 | Discord bot | Created in the Discord Developer Portal with privileged intents enabled |
 | Disk | Space for the plugin, runtime libraries, and the database |
 

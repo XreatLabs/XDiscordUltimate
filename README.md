@@ -4,7 +4,7 @@ The most comprehensive Discord integration plugin for Minecraft servers. Feature
 
 ![Version](https://img.shields.io/badge/version-1.6.0-blue)
 ![Minecraft](https://img.shields.io/badge/minecraft-1.16.5+-green)
-![Java](https://img.shields.io/badge/java-17+-orange)
+![Java](https://img.shields.io/badge/java-16+-orange)
 ![Discord](https://img.shields.io/badge/discord-JDA_5.0-7289da)
 ![License](https://img.shields.io/badge/license-MIT-purple)
 
@@ -269,7 +269,7 @@ The `-Pdev` flag appends a `-DEV` suffix to the plugin version so development bu
 ## Requirements
 
 - **Minecraft Server**: Spigot/Paper 1.16.5 – 26.x (latest)
-- **Java**: 17 or higher (Java 21+ required by Minecraft 1.20.5+ and 26.x servers)
+- **Java**: 16 or higher (Minecraft 1.18+ requires Java 17+, 1.20.5+ requires 21+, and 26.x requires 25+)
 - **Discord Bot**: With MESSAGE_CONTENT intent enabled
 
 ### Optional Dependencies
