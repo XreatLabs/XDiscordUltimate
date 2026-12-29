@@ -2,7 +2,7 @@
 
 The most comprehensive Discord integration plugin for Minecraft servers. Features modern slash commands, chat bridge, verification system, tickets, moderation, and much more.
 
-![Version](https://img.shields.io/badge/version-1.4.0-blue)
+![Version](https://img.shields.io/badge/version-1.5.0-blue)
 ![Minecraft](https://img.shields.io/badge/minecraft-1.16.5+-green)
 ![Java](https://img.shields.io/badge/java-17+-orange)
 ![Discord](https://img.shields.io/badge/discord-JDA_5.0-7289da)
@@ -17,6 +17,17 @@ The most comprehensive Discord integration plugin for Minecraft servers. Feature
 - [SpigotMC](https://www.spigotmc.org/resources/xdiscordultimate.127923/)
 - [Modrinth](https://modrinth.com/plugin/xdiscordultimate)
 - [GitHub Releases](https://github.com/XreatLabs/XDiscordUltimate/releases)
+
+## What's New in 1.5.0
+
+- **Announcements** - set times such as "fri 18:00", messages in rotation, your own colors, and a choice of boss bar, chat, title or action bar. The `sound` and `prefix` settings work now.
+- **Server status** - choose the texts and fields, see a graph of the last 24 hours, and "Offline" after the server stopped.
+- **Role menus** - dropdowns, menus where only one role can be picked, and menus for linked players only.
+- **Admin alerts** - a switch for every alert, a cooldown instead of repeated messages, and direct messages to the admins. IP addresses are no longer sent to Discord.
+- **Stats** - post the winners of the week, and show `/stats` in Discord as a picture.
+- **Languages** - all 20 languages have every message, also on servers with older language files.
+
+**Changed:** `dm-alerts` is on by default but did not send direct messages before. Turn it off if you do not want them.
 
 ## What's New in 1.4.0
 
@@ -75,7 +86,7 @@ The most comprehensive Discord integration plugin for Minecraft servers. Feature
 - **Server Status** - Auto-updating status embed in Discord
 - **Moderation** - Ban/kick/mute sync, chat filtering, and report system
 - **Login Linking** - Optionally let only linked players, or players with a Discord role, join
-- **Role Menus** - Button panels that let members pick their own roles
+- **Role Menus** - Button or dropdown panels that let members pick their own roles
 - **Admin Console** - Execute server commands from Discord
 - **Announcements** - Broadcast to both Discord and Minecraft
 - **Booster Perks** - Reward Discord server boosters
@@ -104,8 +115,8 @@ discord:
 ## Building from source
 
 ```bash
-./gradlew test shadowJar   # release jar:     build/libs/XDiscordUltimate-1.4.0.jar
-./gradlew shadowJar -Pdev  # development jar: build/libs/XDiscordUltimate-1.4.0-DEV.jar
+./gradlew test shadowJar   # release jar:     build/libs/XDiscordUltimate-1.5.0.jar
+./gradlew shadowJar -Pdev  # development jar: build/libs/XDiscordUltimate-1.5.0-DEV.jar
 ```
 
 The `-Pdev` flag appends a `-DEV` suffix to the plugin version so development builds are easy to tell apart from releases. Requires JDK 17 or newer.

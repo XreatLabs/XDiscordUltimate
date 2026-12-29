@@ -23,8 +23,8 @@ errors:
   unknown-subcommand: <gradient:#FF5555:#FFAA00>Unbekannter Unterbefehl!</gradient> &7'%sub%' ist kein gültiger Unterbefehl.
   invalid-discord-id: <gradient:#FF5555:#FFAA00>Ungültiges Format!</gradient> &7Discord-ID muss eine numerische Snowflake sein.
   whitelist-submission-failed: <gradient:#FF5555:#AA0000>Fehler!</gradient> &7Whitelist-Antrag konnte nicht gesendet werden.
-  chat-filtered: '&cYour message was blocked by the chat filter.'
-  spam: '&cPlease don''t spam the chat!'
+  chat-filtered: "&cDeine Nachricht wurde vom Chatfilter blockiert."
+  spam: "&cBitte spamme nicht im Chat!"
 success:
   verified: <gradient:#55FF55:#55FFFF>Erfolg!</gradient> &7Dein Konto ist jetzt mit Discord verknüpft!
   ticket-created: <gradient:#55FF55:#55FFFF>Support-Ticket Erstellt!</gradient> &7Dein Ticket wird vom Support-Team bearbeitet. Prüfe Discord für Updates.
@@ -66,11 +66,28 @@ verification:
   kick-message: '<gradient:#FF5555:#AA0000>Verifikation Erforderlich!</gradient>
 
     &7Du musst innerhalb von &e%minutes% &7Minuten verifizieren!'
+  not-linked: "<gradient:#FFAA00:#FF5555>Nicht verknüpft!</gradient> &7Dein Konto ist nicht mit Discord verknüpft."
+  unlink-success: "<gradient:#55FF55:#00AA00>Verknüpfung aufgehoben!</gradient> &7Dein Discord-Konto ist nicht mehr verknüpft."
+  locked-out: "<gradient:#FF5555:#AA0000>Zu viele Versuche!</gradient> &7Die Verifizierung ist für &e%seconds%&7s gesperrt."
+  login-link-required: "<gradient:#55FFFF:#5555FF>Verknüpfe dein Discord-Konto, um beizutreten</gradient>\n\n&71. Tritt unserem Discord bei &b%invite%\n&72. Gib dort &e/link %code% &7ein\n&73. Betritt den Server erneut\n\n&8Der Code gilt %minutes% Minuten."
+  login-role-required: "&cDu brauchst die Discord-Rolle &e%role%&c, um beizutreten.\n&b%invite%"
+  login-not-in-discord: "&cDu musst auf unserem Discord-Server sein, um beizutreten.\n&b%invite%"
+  login-discord-offline: "&eDie Verbindung zu Discord wird gestartet. Bitte versuche es in einer Minute erneut."
+  login-try-later: "&eZu viele Spieler treten gerade bei. Bitte versuche es in ein paar Minuten erneut."
+  login-unlinked: "&eDein Discord-Konto wurde getrennt. Tritt erneut bei, um einen neuen Code zu erhalten."
 tickets:
   created: '<gradient:#55FFFF:#5555FF>Ticket #%id%</gradient> &7erstellt! Mitarbeiter helfen bald.'
   closed: '<gradient:#AAAAAA:#555555>Ticket #%id%</gradient> &7wurde geschlossen.'
   not-found: <gradient:#FF5555:#AA0000>Nicht Gefunden!</gradient> &7Ticket existiert nicht.
   max-tickets: <gradient:#FFAA00:#FF5555>Limit Erreicht!</gradient> &7Maximale offene Tickets erreicht.
+  created-hint: "&8• &7Typ: &e%type% &8• &7Priorität: &e%priority% &8• &7Neuigkeiten findest du in Discord."
+  handled-by: "&8• &7Bearbeitet von &f%handled_by%"
+  none-open: "&7Du hast keine offenen Tickets. Mit &e/support &7erstellst du eins."
+  which-ticket: "&7Du hast mehr als ein Ticket. Nutze &e/support reply <Nummer> <Nachricht>&7. Deine Tickets: &e/support list"
+  reply-usage: "&eVerwendung: /support reply [Nummer] <Nachricht>"
+  reply-failed: "&cDeine Antwort konnte nicht gesendet werden. Bitte versuche es erneut."
+  questions-start: "&7Bitte beantworte ein paar Fragen zu &e%type%&7. Schreibe &ecancel&7, um abzubrechen."
+  questions-cancelled: "&7Es wurde kein Ticket erstellt."
 support:
   no-message: <gradient:#FF5555:#FFAA00>Nachricht Fehlt!</gradient> &7Gib eine Nachricht für dein Ticket an.
   created: <gradient:#55FF55:#55FFFF>Support-Ticket Erstellt!</gradient> &7Prüfe Discord.
@@ -89,6 +106,8 @@ chat:
   minecraft-to-discord: '**%player%**: %message%'
   filtered: <gradient:#FF5555:#AA0000>Nachricht Blockiert!</gradient> &7Chat-Filter aktiviert.
   spam-warning: <gradient:#FFAA00:#FF5555>Langsamer!</gradient> &7Spame nicht den Chat.
+  reply-usage: "&eVerwendung: /dreply [#Nummer] <Nachricht>&7. Du kannst auch im Chat auf einen Discord-Namen klicken."
+  reply-not-found: "&cDiese Discord-Nachricht gibt es nicht."
 events:
   player-join: <gradient:#55FF55:#55FFFF>+</gradient> &7%player% beigetreten
   player-leave: <gradient:#FF5555:#FFAA00>-</gradient> &7%player% verlassen
@@ -101,6 +120,18 @@ stats:
   mob-kills: '&8▸ <gradient:#55FF55:#00AA00>Mob-Kills</gradient>&8: &f%value%'
   playtime: '&8▸ <gradient:#AA00AA:#FF55FF>Spielzeit</gradient>&8: &f%value%'
   not-found: <gradient:#FF5555:#AA0000>Nicht Gefunden!</gradient> &7Spielerstatistiken nicht verfügbar.
+  blocks-broken: "&8▸ <gradient:#FFAA00:#FF5555>Abgebaute Blöcke</gradient>&8: &f%value%"
+  blocks-placed: "&8▸ <gradient:#55FF55:#55FFFF>Platzierte Blöcke</gradient>&8: &f%value%"
+  damage-dealt: "&8▸ <gradient:#FF5555:#AA0000>Verursachter Schaden</gradient>&8: &f%value%"
+  damage-taken: "&8▸ <gradient:#AAAAAA:#FFAA00>Erlittener Schaden</gradient>&8: &f%value%"
+  distance-walked: "&8▸ <gradient:#55FFFF:#55FF55>Gelaufene Strecke</gradient>&8: &f%value%"
+  jumps: "&8▸ <gradient:#FF55FF:#55FFFF>Sprünge</gradient>&8: &f%value%"
+  fish-caught: "&8▸ <gradient:#00AAFF:#55FFFF>Gefangene Fische</gradient>&8: &f%value%"
+  items-crafted: "&8▸ <gradient:#FFAA00:#55FF55>Hergestellte Gegenstände</gradient>&8: &f%value%"
+  advancements: "&8▸ <gradient:#FFD700:#FFAA00>Fortschritte</gradient>&8: &f%value%"
+  footer: ""
+  compare-header: "&bStatistiken: &f%player% &7vs &f%player2%"
+  compare-line: "&8▸ &7%stat%&8: &f%value% &8| &f%value2%"
 moderation:
   ban-success: <gradient:#FF5555:#AA0000>Gebannt!</gradient> &e%player% &7wurde gebannt.
   kick-success: <gradient:#FFAA00:#FF5555>Gekickt!</gradient> &e%player% &7wurde gekickt.

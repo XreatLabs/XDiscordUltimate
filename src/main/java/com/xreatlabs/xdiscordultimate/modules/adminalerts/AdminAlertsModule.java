@@ -33,14 +33,20 @@ public class AdminAlertsModule extends Module implements Listener {
     private org.bukkit.scheduler.BukkitTask monitorTask;
     private boolean alertSuspiciousCommands;
     private boolean alertOppedPlayers;
-    private boolean alertResourceUsage;
-    private boolean alertErrorLogs;
+    private boolean alertLowTps;
+    private boolean alertHighMemory;
+    private boolean alertIpChange;
+    private boolean dmAlerts;
+    private int checkSeconds;
+    private long cooldownMillis;
+    private int highMemoryChecks;
+    private AlertCooldown cooldown;
     private boolean alertBlockMonitoring;
     private boolean alertMultipleLogins;
     
     // Monitored blocks
     private Set<Material> monitoredBlocks;
-    private List<String> suspiciousCommands;
+    private Set<String> suspiciousCommands;
     
     // Resource monitoring
     private double tpsThreshold;
@@ -77,7 +83,8 @@ public class AdminAlertsModule extends Module implements Listener {
         Bukkit.getPluginManager().registerEvents(this, plugin);
         
         // Start monitoring tasks
-        if (alertResourceUsage) {
+        cooldown = new AlertCooldown(cooldownMillis);
+        if (alertLowTps || alertHighMemory) {
             startResourceMonitoring();
         }
         
@@ -104,39 +111,36 @@ public class AdminAlertsModule extends Module implements Listener {
     private void loadConfiguration() {
         org.bukkit.configuration.ConfigurationSection config = getConfig();
         
-        if (config != null) {
-            alertsChannelName = config.getString("alert-channel", "admin-alerts");
-            tpsThreshold = config.getDouble("tps-threshold", 15.0);
-            memoryThreshold = config.getDouble("ram-threshold", 90.0);
-            alertResourceUsage = config.getBoolean("dm-alerts", true);
-        } else {
-            warning("Config section not found, using defaults");
-            alertsChannelName = "admin-alerts";
-            tpsThreshold = 15.0;
-            memoryThreshold = 90.0;
-            alertResourceUsage = true;
+        if (config == null) config = new org.bukkit.configuration.MemoryConfiguration();
+
+        alertsChannelName = config.getString("alert-channel", "admin-alerts");
+        dmAlerts = config.getBoolean("dm-alerts", true);
+        cooldownMillis = Math.max(0, config.getInt("cooldown-minutes", 10)) * 60_000L;
+        checkSeconds = Math.max(5, config.getInt("check-interval", 30));
+        tpsThreshold = config.getDouble("tps-threshold", 15.0);
+        memoryThreshold = config.getDouble("ram-threshold", 90.0);
+
+        alertLowTps = config.getBoolean("alerts.low-tps", true);
+        alertHighMemory = config.getBoolean("alerts.high-memory", true);
+        alertOppedPlayers = config.getBoolean("alerts.operator-joins", true);
+        alertIpChange = config.getBoolean("alerts.ip-change", true);
+        alertMultipleLogins = config.getBoolean("alerts.multiple-accounts", true);
+        alertSuspiciousCommands = config.getBoolean("alerts.commands", true);
+        alertBlockMonitoring = config.getBoolean("alerts.blocks", true);
+
+        suspiciousCommands = new HashSet<>();
+        for (String command : config.contains("watched-commands") ? config.getStringList("watched-commands")
+            : Arrays.asList("op", "deop", "stop", "reload", "restart", "ban", "ban-ip", "pardon", "whitelist",
+                "gamemode", "gamerule", "difficulty")) {
+            suspiciousCommands.add(command.toLowerCase(Locale.ROOT).replaceFirst("^/", ""));
         }
-        
-        // Default settings
-        alertSuspiciousCommands = true;
-        alertOppedPlayers = true;
-        alertErrorLogs = true;
-        alertBlockMonitoring = true;
-        alertMultipleLogins = true;
-        
-        // Default monitored blocks
         monitoredBlocks = new HashSet<>();
-        monitoredBlocks.add(Material.TNT);
-        monitoredBlocks.add(Material.BEDROCK);
-        monitoredBlocks.add(Material.COMMAND_BLOCK);
-        monitoredBlocks.add(Material.BARRIER);
-        
-        // Default suspicious commands
-        suspiciousCommands = Arrays.asList(
-            "op", "deop", "stop", "reload", "restart",
-            "ban", "ban-ip", "pardon", "whitelist",
-            "gamemode", "gamerule", "difficulty"
-        );
+        for (String name : config.contains("watched-blocks") ? config.getStringList("watched-blocks")
+            : Arrays.asList("TNT", "BEDROCK", "COMMAND_BLOCK", "BARRIER")) {
+            Material material = Material.matchMaterial(name);
+            if (material == null) warning("Unknown block in watched-blocks: " + name);
+            else monitoredBlocks.add(material);
+        }
         
         debug("Alert channel: " + alertsChannelName);
     }
@@ -148,35 +152,26 @@ public class AdminAlertsModule extends Module implements Listener {
         
         // Check for OP status
         if (alertOppedPlayers && player.isOp()) {
-            sendAlert("OP Player Joined", 
+            sendAlert(player.getName(), "OP Player Joined", 
                 "**" + player.getName() + "** joined with OP permissions!", 
                 alertColor);
         }
         
-        // Track multiple logins
-        if (alertMultipleLogins) {
-            String previousIp = playerToIp.put(player.getName(), ip);
-            
-            // Check if IP changed
-            if (previousIp != null && !previousIp.equals(ip)) {
-                sendAlert("IP Change Detected", 
-                    "**" + player.getName() + "** logged in from a different IP!\n" +
-                    "Previous: `" + previousIp + "`\n" +
-                    "Current: `" + ip + "`", 
-                    warningColor);
-            }
-            
-            // Track players per IP
-            ipToPlayers.computeIfAbsent(ip, k -> ConcurrentHashMap.newKeySet()).add(player.getName());
-            
-            // Check for multiple accounts
-            Set<String> playersOnIp = ipToPlayers.get(ip);
-            if (playersOnIp.size() > 1) {
-                sendAlert("Multiple Accounts Detected", 
-                    "IP `" + ip + "` has multiple accounts:\n" +
-                    playersOnIp.stream().map(name -> "• " + name).collect(Collectors.joining("\n")), 
-                    warningColor);
-            }
+        // The address itself is never shown: it is private, and Discord keeps it forever
+        String previousIp = playerToIp.put(player.getName(), ip);
+        if (alertIpChange && previousIp != null && !previousIp.equals(ip)) {
+            sendAlert(player.getName(), "IP Change Detected",
+                "**" + player.getName() + "** logged in from a different IP address than before.",
+                warningColor);
+        }
+
+        Set<String> playersOnIp = ipToPlayers.computeIfAbsent(ip, k -> ConcurrentHashMap.newKeySet());
+        boolean newAccount = playersOnIp.add(player.getName());
+        if (alertMultipleLogins && newAccount && playersOnIp.size() > 1) {
+            sendAlert(String.join(",", playersOnIp), "Multiple Accounts Detected",
+                "These accounts joined from the same IP address:\n" +
+                playersOnIp.stream().sorted().map(name -> "• " + name).collect(Collectors.joining("\n")),
+                warningColor);
         }
     }
     
@@ -186,11 +181,11 @@ public class AdminAlertsModule extends Module implements Listener {
         
         Player player = event.getPlayer();
         String command = event.getMessage().substring(1); // Remove leading /
-        String baseCommand = command.split(" ")[0].toLowerCase();
+        String baseCommand = command.split(" ")[0].toLowerCase(Locale.ROOT).replaceFirst("^[^:]+:", "");
         
         // Check if command is suspicious
         if (suspiciousCommands.contains(baseCommand)) {
-            sendAlert("Suspicious Command", 
+            sendAlert(player.getName() + command, "Suspicious Command", 
                 "**" + player.getName() + "** executed: `/" + command + "`\n" +
                 "Location: " + formatLocation(player.getLocation()), 
                 alertColor);
@@ -202,11 +197,11 @@ public class AdminAlertsModule extends Module implements Listener {
         if (!alertSuspiciousCommands) return;
         
         String command = event.getCommand();
-        String baseCommand = command.split(" ")[0].toLowerCase();
+        String baseCommand = command.split(" ")[0].toLowerCase(Locale.ROOT).replaceFirst("^[^:]+:", "");
         
         // Check if command is suspicious
         if (suspiciousCommands.contains(baseCommand)) {
-            sendAlert("Console Command", 
+            sendAlert(command, "Console Command", 
                 "Console executed: `" + command + "`", 
                 warningColor);
         }
@@ -220,7 +215,7 @@ public class AdminAlertsModule extends Module implements Listener {
         Material blockType = event.getBlock().getType();
         
         if (monitoredBlocks.contains(blockType)) {
-            sendAlert("Monitored Block Broken", 
+            sendAlert(player.getName() + blockType, "Monitored Block Broken", 
                 "**" + player.getName() + "** broke **" + blockType.name() + "**\n" +
                 "Location: " + formatLocation(event.getBlock().getLocation()), 
                 warningColor);
@@ -235,7 +230,7 @@ public class AdminAlertsModule extends Module implements Listener {
         Material blockType = event.getBlock().getType();
         
         if (monitoredBlocks.contains(blockType)) {
-            sendAlert("Monitored Block Placed", 
+            sendAlert(player.getName() + blockType, "Monitored Block Placed", 
                 "**" + player.getName() + "** placed **" + blockType.name() + "**\n" +
                 "Location: " + formatLocation(event.getBlock().getLocation()), 
                 warningColor);
@@ -243,13 +238,11 @@ public class AdminAlertsModule extends Module implements Listener {
     }
     
     private void startResourceMonitoring() {
-        monitorTask = new BukkitRunnable() {
-            @Override
-            public void run() {
+        monitorTask = com.xreatlabs.xdiscordultimate.utils.SchedulerCompat.runTaskTimer(plugin, () -> {
                 // Check TPS
                 double tps = ServerPerformance.tps();
-                if (tps >= 0 && tps < tpsThreshold) {
-                    sendAlert("Low TPS Warning", 
+                if (alertLowTps && tps >= 0 && tps < tpsThreshold) {
+                    sendAlert("", "Low TPS Warning", 
                         "Server TPS has dropped to **" + ServerPerformance.formatTps(tps, 2) + "**\n" +
                         "Players online: " + Bukkit.getOnlinePlayers().size(), 
                         alertColor);
@@ -263,47 +256,43 @@ public class AdminAlertsModule extends Module implements Listener {
                 long usedMemory = totalMemory - freeMemory;
                 double memoryPercent = (double) usedMemory / maxMemory * 100;
                 
-                if (memoryPercent > memoryThreshold) {
-                    sendAlert("High Memory Usage", 
+                // Java frees memory in steps, so a single high value is normal
+                highMemoryChecks = memoryPercent > memoryThreshold ? highMemoryChecks + 1 : 0;
+                if (alertHighMemory && highMemoryChecks >= 3) {
+                    sendAlert("", "High Memory Usage", 
                         "Memory usage: **" + String.format("%.1f", memoryPercent) + "%**\n" +
                         "Used: " + usedMemory + "MB / " + maxMemory + "MB", 
                         alertColor);
                 }
-            }
-        }.runTaskTimer(plugin, 20L * 60, 20L * 60 * 5); // Check every 5 minutes
+        }, 20L * 60, 20L * checkSeconds);
     }
     
     /**
-     * Send an error log alert
+     * @param about what the alert is about. The same alert about the same thing waits for the cooldown.
      */
-    public void sendErrorAlert(String error, String details) {
-        if (!alertErrorLogs) return;
-        
-        sendAlert("Error Detected", 
-            "**Error:** " + error + "\n" +
-            "**Details:** " + details, 
-            alertColor);
-    }
-    
-    /**
-     * Send a custom alert
-     */
-    public void sendCustomAlert(String title, String message, Color color) {
-        sendAlert(title, message, color);
-    }
-    
-    private void sendAlert(String title, String message, Color color) {
-        TextChannel channel = getAlertsChannel();
-        if (channel == null) return;
+    private void sendAlert(String about, String title, String message, Color color) {
+        int skipped = cooldown.trySend(title + "|" + about, System.currentTimeMillis());
+        if (skipped < 0 || plugin.getDiscordManager() == null || !plugin.getDiscordManager().isReady()) return;
 
-        EmbedBuilder embed = new EmbedBuilder()
+        net.dv8tion.jda.api.entities.MessageEmbed embed = new EmbedBuilder()
             .setColor(color)
             .setTitle(title)
-            .setDescription(message)
+            .setDescription(message + (skipped > 0 ? "\n\nHappened " + skipped + " more time(s) since the last alert." : ""))
             .setTimestamp(Instant.now())
-            .setFooter("Admin Alert System", null);
+            .setFooter("Admin Alert System", null)
+            .build();
 
-        channel.sendMessageEmbeds(embed.build()).queue();
+        TextChannel channel = getAlertsChannel();
+        if (channel != null) {
+            channel.sendMessageEmbeds(embed).queue(null, error -> warning("Could not post an alert: " + error.getMessage()));
+        }
+        if (!dmAlerts) return;
+        for (String id : plugin.getAdminUtils().getAdminIDs()) {
+            if (!id.matches("\\d{17,20}")) continue;
+            plugin.getDiscordManager().getJDA().openPrivateChannelById(id)
+                .flatMap(dm -> dm.sendMessageEmbeds(embed))
+                .queue(null, error -> debug("Could not send an alert to " + id + ": " + error.getMessage()));
+        }
     }
     
     private TextChannel getAlertsChannel() {

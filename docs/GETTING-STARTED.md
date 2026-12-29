@@ -1,6 +1,6 @@
 # Getting Started
 
-Step-by-step setup for XDiscordUltimate v1.4.0.
+Step-by-step setup for XDiscordUltimate v1.5.0.
 
 ## Requirements
 
@@ -63,7 +63,7 @@ Recommended keys to review:
 
 Start the server and check the console for:
 
-- `XDiscordUltimate v1.4.0 has been enabled!`
+- `XDiscordUltimate v1.5.0 has been enabled!`
 - `Discord bot connected successfully!`
 - `Successfully connected to guild: <name>`
 - `Registered N slash commands to <guild>`

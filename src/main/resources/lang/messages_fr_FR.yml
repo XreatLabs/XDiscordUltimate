@@ -22,9 +22,9 @@ errors:
   unknown-subcommand: <gradient:#FF5555:#FFAA00>Sous-commande Inconnue!</gradient> &7'%sub%' n'est pas une sous-commande valide.
   invalid-discord-id: <gradient:#FF5555:#FFAA00>Format Invalide!</gradient> &7L'ID Discord doit être un snowflake numérique.
   whitelist-submission-failed: <gradient:#FF5555:#AA0000>Erreur!</gradient> &7Échec de l'envoi de la demande de liste blanche.
-  chat-filtered: '&cYour message was blocked by the chat filter.'
-  spam: '&cPlease don''t spam the chat!'
-  max-tickets: <gradient:#FFAA00:#FF5555>Limit Reached!</gradient> &7You already have &e%max% &7open ticket(s). Wait for them to be resolved.
+  chat-filtered: "&cVotre message a été bloqué par le filtre du chat."
+  spam: "&cNe spammez pas le chat !"
+  max-tickets: "<gradient:#FFAA00:#FF5555>Limite atteinte !</gradient> &7Vous avez déjà &e%max% &7ticket(s) ouvert(s). Attendez qu'ils soient résolus."
 success:
   verified: <gradient:#55FF55:#55FFFF>Succès !</gradient> &7Votre compte est désormais lié à Discord !
   ticket-created: <gradient:#55FF55:#55FFFF>Ticket Créé !</gradient> &7Vérifiez Discord pour les mises à jour.
@@ -33,8 +33,13 @@ success:
   debug-enabled: <gradient:#55FF55:#55FFFF>Mode Debug Activé!</gradient> &7Les logs détaillés seront affichés.
   debug-disabled: <gradient:#AAAAAA:#555555>Mode Debug Désactivé!</gradient> &7Seuls les messages importants seront affichés.
   language-changed: <gradient:#55FF55:#55FFFF>Langue Modifiée!</gradient> &7Votre langue est maintenant définie sur &e%language%&7.
-  announcements-muted: '&aAnnouncements muted!'
-  announcements-unmuted: '&aAnnouncements unmuted!'
+  admin-added: "<gradient:#55FF55:#55FFFF>Admin ajouté !</gradient> &7L'ID Discord &e%id% &7est maintenant administrateur."
+  admin-removed: "<gradient:#55FF55:#55FFFF>Admin retiré !</gradient> &7L'ID Discord &e%id% &7n'est plus administrateur."
+  embed-sent: "<gradient:#55FF55:#55FFFF>Embed envoyé !</gradient> &7Envoyé avec succès dans le salon &e#%channel%&7."
+  welcome-dm-reloaded: "<gradient:#55FF55:#55FFFF>Rechargé !</gradient> &7Le module de message de bienvenue a été rechargé."
+  config-reloading: "<gradient:#55FFFF:#5555FF>Rechargement...</gradient> &7La configuration est en cours de rechargement."
+  announcements-muted: "&aAnnonces masquées !"
+  announcements-unmuted: "&aAnnonces réactivées !"
 verification:
   code-generated: <gradient:#55FFFF:#5555FF>Code de Vérification</gradient> &8» &e&l%code%
   code-expired: <gradient:#FF5555:#AA0000>Code Expiré !</gradient> &7Générez-en un nouveau.
@@ -47,11 +52,28 @@ verification:
   kick-message: '<gradient:#FF5555:#AA0000>Vérification Requise !</gradient>
 
     &7Vous devez vérifier dans &e%minutes% &7minutes !'
+  not-linked: "<gradient:#FFAA00:#FF5555>Non lié !</gradient> &7Votre compte n'est pas lié à Discord."
+  unlink-success: "<gradient:#55FF55:#00AA00>Comptes dissociés !</gradient> &7Votre compte Discord a été dissocié."
+  locked-out: "<gradient:#FF5555:#AA0000>Trop de tentatives !</gradient> &7Vérification bloquée pendant &e%seconds%&7s."
+  login-link-required: "<gradient:#55FFFF:#5555FF>Liez votre compte Discord pour rejoindre</gradient>\n\n&71. Rejoignez notre Discord &b%invite%\n&72. Tapez-y &e/link %code%\n&73. Reconnectez-vous\n\n&8Le code est valable %minutes% minutes."
+  login-role-required: "&cIl vous faut le rôle Discord &e%role% &cpour rejoindre.\n&b%invite%"
+  login-not-in-discord: "&cVous devez être sur notre serveur Discord pour rejoindre.\n&b%invite%"
+  login-discord-offline: "&eLa liaison avec Discord démarre. Réessayez dans une minute."
+  login-try-later: "&eTrop de joueurs se connectent. Réessayez dans quelques minutes."
+  login-unlinked: "&eVotre compte Discord a été dissocié. Reconnectez-vous pour obtenir un nouveau code."
 tickets:
   created: '<gradient:#55FFFF:#5555FF>Ticket #%id%</gradient> &7créé ! Le staff vous aidera bientôt.'
   closed: '<gradient:#AAAAAA:#555555>Ticket #%id%</gradient> &7a été fermé.'
   not-found: <gradient:#FF5555:#AA0000>Non Trouvé !</gradient> &7Le ticket n'existe pas.
   max-tickets: <gradient:#FFAA00:#FF5555>Limite Atteinte !</gradient> &7Nombre maximum de tickets ouverts atteint.
+  created-hint: "&8• &7Type: &e%type% &8• &7Priorité: &e%priority% &8• &7Consultez Discord pour les nouvelles."
+  handled-by: "&8• &7Traité par &f%handled_by%"
+  none-open: "&7Vous n'avez aucun ticket ouvert. Utilisez &e/support &7pour en créer un."
+  which-ticket: "&7Vous avez plusieurs tickets. Utilisez &e/support reply <numéro> <message>&7. Vos tickets : &e/support list"
+  reply-usage: "&eUtilisation: /support reply [numéro] <message>"
+  reply-failed: "&cVotre réponse n'a pas pu être envoyée. Veuillez réessayer."
+  questions-start: "&7Répondez à quelques questions pour &e%type%&7. Tapez &ecancel &7pour arrêter."
+  questions-cancelled: "&7Aucun ticket n'a été créé."
 support:
   no-message: <gradient:#FF5555:#FFAA00>Message Manquant !</gradient> &7Fournissez un message pour votre ticket.
   created: <gradient:#55FF55:#55FFFF>Ticket de Support Créé !</gradient> &7Vérifiez Discord.
@@ -70,6 +92,8 @@ chat:
   minecraft-to-discord: '**%player%**: %message%'
   filtered: <gradient:#FF5555:#AA0000>Message Bloqué !</gradient> &7Filtre de chat activé.
   spam-warning: <gradient:#FFAA00:#FF5555>Doucement !</gradient> &7Ne spammez pas le chat.
+  reply-usage: "&eUtilisation: /dreply [#numéro] <message>&7. Vous pouvez aussi cliquer sur un nom Discord dans le chat."
+  reply-not-found: "&cCe message Discord n'existe pas."
 events:
   player-join: <gradient:#55FF55:#55FFFF>+</gradient> &7%player% a rejoint
   player-leave: <gradient:#FF5555:#FFAA00>-</gradient> &7%player% a quitté
@@ -82,6 +106,18 @@ stats:
   mob-kills: '&8▸ <gradient:#55FF55:#00AA00>Kills de Mobs</gradient>&8: &f%value%'
   playtime: '&8▸ <gradient:#AA00AA:#FF55FF>Temps de Jeu</gradient>&8: &f%value%'
   not-found: <gradient:#FF5555:#AA0000>Non Trouvé !</gradient> &7Statistiques du joueur non disponibles.
+  blocks-broken: "&8▸ <gradient:#FFAA00:#FF5555>Blocs cassés</gradient>&8: &f%value%"
+  blocks-placed: "&8▸ <gradient:#55FF55:#55FFFF>Blocs posés</gradient>&8: &f%value%"
+  damage-dealt: "&8▸ <gradient:#FF5555:#AA0000>Dégâts infligés</gradient>&8: &f%value%"
+  damage-taken: "&8▸ <gradient:#AAAAAA:#FFAA00>Dégâts subis</gradient>&8: &f%value%"
+  distance-walked: "&8▸ <gradient:#55FFFF:#55FF55>Distance parcourue</gradient>&8: &f%value%"
+  jumps: "&8▸ <gradient:#FF55FF:#55FFFF>Sauts</gradient>&8: &f%value%"
+  fish-caught: "&8▸ <gradient:#00AAFF:#55FFFF>Poissons pêchés</gradient>&8: &f%value%"
+  items-crafted: "&8▸ <gradient:#FFAA00:#55FF55>Objets fabriqués</gradient>&8: &f%value%"
+  advancements: "&8▸ <gradient:#FFD700:#FFAA00>Progrès</gradient>&8: &f%value%"
+  footer: ""
+  compare-header: "&bStatistiques: &f%player% &7vs &f%player2%"
+  compare-line: "&8▸ &7%stat%&8: &f%value% &8| &f%value2%"
 moderation:
   ban-success: <gradient:#FF5555:#AA0000>Banni !</gradient> &e%player% &7a été banni.
   kick-success: <gradient:#FFAA00:#FF5555>Éjecté !</gradient> &e%player% &7a été éjecté.
@@ -154,3 +190,11 @@ info:
   reload-start: '&bReloading configuration...'
   plugin-info: <gradient:#55FFFF:#5555FF>=== Informations XDiscordUltimate ===</gradient>
   plugin-version: '&7Version: &e%version%'
+  plugin-author: "&7Auteur: &eXreaLabs"
+  plugin-description: "&7Description: &e%description%"
+  plugin-features: "&7Fonctionnalités:"
+  plugin-feature-1: "&7• Intégration de Discord et Minecraft"
+  plugin-feature-2: "&7• Système de vérification des joueurs"
+  plugin-feature-3: "&7• Système de signalements et de tickets"
+  plugin-feature-5: "&7• Accès à la console pour les admins"
+  plugin-help-reminder: "&7Utilisez &b/discordhelp &7pour rouvrir l'aide !"

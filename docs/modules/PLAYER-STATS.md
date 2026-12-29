@@ -23,6 +23,11 @@ Keys under `features.player-stats`:
 | `rank-format` | `"%value% (#%rank%)"` | Format used when `show-rank` is true. |
 | `top-cache-minutes` | `10` | Minutes between leaderboard cache refreshes. |
 | `snapshots.auto-reset` | `true` | Reset weekly and monthly snapshots after 7 or 30 days. |
+| `weekly-winners.enabled` | `false` | Post who gained the most when the weekly snapshot resets. |
+| `weekly-winners.channel` | `""` | Channel ID (preferred) or name. |
+| `weekly-winners.stats` | see config.yml | Any stat except `kd-ratio` and `advancements`. |
+| `weekly-winners.top` | `3` | Players per stat (1-10). |
+| `embed.style` | `fields` | `fields` shows text, `card` a picture with the player's head. |
 | `embed.*` | see config.yml | Discord embed title, color, footer, thumbnail, inline-fields, timestamp. |
 | `lines.<stat>.enabled` | `true` | Toggle a stat line. |
 | `lines.<stat>.label` | label with emoji | Label used in-game and as the Discord field name. |
@@ -53,4 +58,6 @@ With PlaceholderAPI (`%xdiscord_...%`):
 - Stat ids use hyphens in placeholders, for example `%xdiscord_stats_kd-ratio%`.
 - Top placeholders are served from a cache refreshed every `top-cache-minutes`.
 - Weekly and monthly values show change since the last snapshot and reset automatically when `snapshots.auto-reset` is true.
+- The head on the card comes from minotar.net, like the thumbnail. Without it the card has no head.
+- `/xdiscord stats reset weekly` does not post the winners.
 - Disabling a line hides it from stats output but does not stop data collection.

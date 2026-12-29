@@ -22,9 +22,9 @@ errors:
   unknown-subcommand: <gradient:#FF5555:#FFAA00>Neznámý Podpříkaz!</gradient> &7'%sub%' není platný podpříkaz.
   invalid-discord-id: <gradient:#FF5555:#FFAA00>Neplatný Formát!</gradient> &7Discord ID musí být číselný snowflake.
   whitelist-submission-failed: <gradient:#FF5555:#AA0000>Chyba!</gradient> &7Nepodařilo se odeslat žádost o whitelist.
-  chat-filtered: '&cYour message was blocked by the chat filter.'
-  spam: '&cPlease don''t spam the chat!'
-  max-tickets: <gradient:#FFAA00:#FF5555>Limit Reached!</gradient> &7You already have &e%max% &7open ticket(s). Wait for them to be resolved.
+  chat-filtered: "&cTvou zprávu zablokoval filtr chatu."
+  spam: "&cNespamuj v chatu!"
+  max-tickets: "<gradient:#FFAA00:#FF5555>Limit dosažen!</gradient> &7Počet tvých otevřených ticketů: &e%max%&7. Počkej na jejich vyřešení."
 success:
   verified: <gradient:#55FF55:#55FFFF>Úspěch!</gradient> &7Váš účet je nyní propojen s Discord!
   ticket-created: <gradient:#55FF55:#55FFFF>Ticket Vytvořen!</gradient> &7Zkontrolujte Discord pro aktualizace.
@@ -33,8 +33,13 @@ success:
   debug-enabled: <gradient:#55FF55:#55FFFF>Ladící Režim Povolen!</gradient> &7Budou zobrazeny podrobné logy.
   debug-disabled: <gradient:#AAAAAA:#555555>Ladící Režim Zakázán!</gradient> &7Zobrazí se pouze důležité zprávy.
   language-changed: <gradient:#55FF55:#55FFFF>Jazyk Změněn!</gradient> &7Váš jazyk je nyní nastaven na &e%language%&7.
-  announcements-muted: '&aAnnouncements muted!'
-  announcements-unmuted: '&aAnnouncements unmuted!'
+  admin-added: "<gradient:#55FF55:#55FFFF>Administrátor přidán!</gradient> &7Discord ID &e%id% &7je nyní administrátor."
+  admin-removed: "<gradient:#55FF55:#55FFFF>Administrátor odebrán!</gradient> &7Discord ID &e%id% &7už není administrátor."
+  embed-sent: "<gradient:#55FF55:#55FFFF>Embed odeslán!</gradient> &7Úspěšně odesláno do kanálu &e#%channel%&7."
+  welcome-dm-reloaded: "<gradient:#55FF55:#55FFFF>Načteno znovu!</gradient> &7Modul uvítacích zpráv byl znovu načten."
+  config-reloading: "<gradient:#55FFFF:#5555FF>Načítání...</gradient> &7Konfigurace se znovu načítá."
+  announcements-muted: "&aOznámení ztlumena!"
+  announcements-unmuted: "&aOznámení zapnuta!"
 verification:
   code-generated: <gradient:#55FFFF:#5555FF>Ověřovací Kód</gradient> &8» &e&l%code%
   code-expired: <gradient:#FF5555:#AA0000>Kód Vypršel!</gradient> &7Vygenerujte nový.
@@ -47,11 +52,28 @@ verification:
   kick-message: '<gradient:#FF5555:#AA0000>Vyžaduje Ověření!</gradient>
 
     &7Musíte ověřit do &e%minutes% &7minut!'
+  not-linked: "<gradient:#FFAA00:#FF5555>Nepropojeno!</gradient> &7Tvůj účet není propojen s Discordem."
+  unlink-success: "<gradient:#55FF55:#00AA00>Účty odpojeny!</gradient> &7Tvůj účet Discord byl odpojen."
+  locked-out: "<gradient:#FF5555:#AA0000>Příliš mnoho pokusů!</gradient> &7Ověření je zablokováno na &e%seconds%&7s."
+  login-link-required: "<gradient:#55FFFF:#5555FF>Pro připojení propoj svůj účet Discord</gradient>\n\n&71. Připoj se na náš Discord &b%invite%\n&72. Napiš tam &e/link %code%\n&73. Připoj se znovu\n\n&8Kód platí %minutes% min."
+  login-role-required: "&cPro připojení potřebuješ na Discordu roli &e%role%&c.\n&b%invite%"
+  login-not-in-discord: "&cPro připojení musíš být na našem Discord serveru.\n&b%invite%"
+  login-discord-offline: "&eSpojení s Discordem se spouští. Zkus to znovu za minutu."
+  login-try-later: "&ePřipojuje se příliš mnoho hráčů. Zkus to znovu za několik minut."
+  login-unlinked: "&eTvůj účet Discord byl odpojen. Připoj se znovu a dostaneš nový kód."
 tickets:
   created: '<gradient:#55FFFF:#5555FF>Ticket #%id%</gradient> &7vytvořen! Personál brzy pomůže.'
   closed: '<gradient:#AAAAAA:#555555>Ticket #%id%</gradient> &7byl uzavřen.'
   not-found: <gradient:#FF5555:#AA0000>Nenalezeno!</gradient> &7Ticket neexistuje.
   max-tickets: <gradient:#FFAA00:#FF5555>Limit Dosažen!</gradient> &7Maximální počet otevřených ticketů dosažen.
+  created-hint: "&8• &7Typ: &e%type% &8• &7Priorita: &e%priority% &8• &7Novinky najdeš na Discordu."
+  handled-by: "&8• &7Vyřizuje &f%handled_by%"
+  none-open: "&7Nemáš žádné otevřené tickety. Nový vytvoříš pomocí &e/support&7."
+  which-ticket: "&7Máš více než jeden ticket. Použij &e/support reply <číslo> <zpráva>&7. Tvé tickety: &e/support list"
+  reply-usage: "&ePoužití: /support reply [číslo] <zpráva>"
+  reply-failed: "&cOdpověď se nepodařilo odeslat. Zkus to znovu."
+  questions-start: "&7Odpověz na několik otázek k &e%type%&7. Napiš &ecancel &7pro ukončení."
+  questions-cancelled: "&7Žádný ticket nebyl vytvořen."
 support:
   no-message: <gradient:#FF5555:#FFAA00>Chybí Zpráva!</gradient> &7Poskytněte zprávu pro váš ticket.
   created: <gradient:#55FF55:#55FFFF>Podpůrný Ticket Vytvořen!</gradient> &7Zkontrolujte Discord.
@@ -70,6 +92,8 @@ chat:
   minecraft-to-discord: '**%player%**: %message%'
   filtered: <gradient:#FF5555:#AA0000>Zpráva Blokována!</gradient> &7Filtr chatu aktivován.
   spam-warning: <gradient:#FFAA00:#FF5555>Zpomalte!</gradient> &7Nespamujte chat.
+  reply-usage: "&ePoužití: /dreply [#číslo] <zpráva>&7. Můžeš také kliknout na jméno z Discordu v chatu."
+  reply-not-found: "&cTaková zpráva na Discordu neexistuje."
 events:
   player-join: <gradient:#55FF55:#55FFFF>+</gradient> &7%player% se připojil
   player-leave: <gradient:#FF5555:#FFAA00>-</gradient> &7%player% se odpojil
@@ -82,6 +106,18 @@ stats:
   mob-kills: '&8▸ <gradient:#55FF55:#00AA00>Zabito Mobů</gradient>&8: &f%value%'
   playtime: '&8▸ <gradient:#AA00AA:#FF55FF>Čas Hraní</gradient>&8: &f%value%'
   not-found: <gradient:#FF5555:#AA0000>Nenalezeno!</gradient> &7Statistiky hráče nedostupné.
+  blocks-broken: "&8▸ <gradient:#FFAA00:#FF5555>Zničené bloky</gradient>&8: &f%value%"
+  blocks-placed: "&8▸ <gradient:#55FF55:#55FFFF>Položené bloky</gradient>&8: &f%value%"
+  damage-dealt: "&8▸ <gradient:#FF5555:#AA0000>Způsobené poškození</gradient>&8: &f%value%"
+  damage-taken: "&8▸ <gradient:#AAAAAA:#FFAA00>Obdržené poškození</gradient>&8: &f%value%"
+  distance-walked: "&8▸ <gradient:#55FFFF:#55FF55>Ušlá vzdálenost</gradient>&8: &f%value%"
+  jumps: "&8▸ <gradient:#FF55FF:#55FFFF>Skoky</gradient>&8: &f%value%"
+  fish-caught: "&8▸ <gradient:#00AAFF:#55FFFF>Ulovené ryby</gradient>&8: &f%value%"
+  items-crafted: "&8▸ <gradient:#FFAA00:#55FF55>Vyrobené předměty</gradient>&8: &f%value%"
+  advancements: "&8▸ <gradient:#FFD700:#FFAA00>Pokroky</gradient>&8: &f%value%"
+  footer: ""
+  compare-header: "&bStatistiky: &f%player% &7vs &f%player2%"
+  compare-line: "&8▸ &7%stat%&8: &f%value% &8| &f%value2%"
 moderation:
   ban-success: <gradient:#FF5555:#AA0000>Zabanován!</gradient> &e%player% &7byl zabanován.
   kick-success: <gradient:#FFAA00:#FF5555>Vykopán!</gradient> &e%player% &7byl vykopán.
@@ -154,3 +190,11 @@ info:
   reload-start: '&bReloading configuration...'
   plugin-info: <gradient:#55FFFF:#5555FF>=== Informace XDiscordUltimate ===</gradient>
   plugin-version: '&7Verze: &e%version%'
+  plugin-author: "&7Autor: &eXreaLabs"
+  plugin-description: "&7Popis: &e%description%"
+  plugin-features: "&7Funkce:"
+  plugin-feature-1: "&7• Propojení Discordu a Minecraftu"
+  plugin-feature-2: "&7• Systém ověřování hráčů"
+  plugin-feature-3: "&7• Systém hlášení a ticketů"
+  plugin-feature-5: "&7• Přístup ke konzoli pro administrátory"
+  plugin-help-reminder: "&7Nápovědu znovu otevřeš pomocí &b/discordhelp&7!"

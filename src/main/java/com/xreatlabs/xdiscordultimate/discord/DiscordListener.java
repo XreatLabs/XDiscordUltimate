@@ -8,6 +8,8 @@ import com.xreatlabs.xdiscordultimate.modules.announcements.AnnouncementModule;
 import com.xreatlabs.xdiscordultimate.modules.stats.PlayerStatsModule;
 import com.xreatlabs.xdiscordultimate.utils.EmbedUtils;
 import net.dv8tion.jda.api.EmbedBuilder;
+import net.dv8tion.jda.api.utils.messages.MessageCreateData;
+import net.dv8tion.jda.api.utils.messages.MessageEditData;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Member;
@@ -211,16 +213,10 @@ public class DiscordListener implements EventListener {
                     event.getMessage().reply("Please specify a player name or link your account with `/verify`").queue();
                     return;
                 }
-                MessageEmbed embed = buildStatsEmbed(name);
-                if (embed != null) {
-                    event.getChannel().sendMessageEmbeds(embed).queue();
-                }
+                event.getChannel().sendMessage(buildStats(name)).queue();
             });
         } else {
-            MessageEmbed embed = buildStatsEmbed(playerName);
-            if (embed != null) {
-                event.getChannel().sendMessageEmbeds(embed).queue();
-            }
+            event.getChannel().sendMessage(buildStats(playerName)).queue();
         }
     }
 
@@ -374,27 +370,20 @@ public class DiscordListener implements EventListener {
                     event.getHook().editOriginal("Please specify a player name or link your account with `/verify`").queue();
                     return;
                 }
-                MessageEmbed embed = buildStatsEmbed(name);
-                if (embed != null) {
-                    event.getHook().editOriginalEmbeds(embed).queue();
-                }
+                event.getHook().editOriginal(MessageEditData.fromCreateData(buildStats(name))).queue();
             });
         } else {
-            MessageEmbed embed = buildStatsEmbed(playerName);
-            if (embed != null) {
-                event.getHook().editOriginalEmbeds(embed).queue();
-            }
+            event.getHook().editOriginal(MessageEditData.fromCreateData(buildStats(playerName))).queue();
         }
     }
 
-    private MessageEmbed buildStatsEmbed(String playerName) {
+    private MessageCreateData buildStats(String playerName) {
         PlayerStatsModule statsModule = plugin.getModuleManager().getModule(PlayerStatsModule.class);
         if (statsModule == null || !statsModule.isEnabled()) {
-            return EmbedUtils.errorEmbed("Stats Unavailable", "Stats module is not enabled!").build();
+            return MessageCreateData.fromEmbeds(
+                EmbedUtils.errorEmbed("Stats Unavailable", "Stats module is not enabled!").build());
         }
-
-        PlayerStatsModule.PlayerStats stats = statsModule.getStats(playerName);
-        return statsModule.buildStatsEmbed(stats).build();
+        return statsModule.buildStatsMessage(statsModule.getStats(playerName));
     }
 
     private void handleSlashAnnounce(SlashCommandInteractionEvent event) {

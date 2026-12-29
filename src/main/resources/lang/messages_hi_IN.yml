@@ -22,9 +22,9 @@ errors:
   unknown-subcommand: <gradient:#FF5555:#FFAA00>अज्ञात उप-कमांड!</gradient> &7'%sub%' एक मान्य उप-कमांड नहीं है।
   invalid-discord-id: <gradient:#FF5555:#FFAA00>अमान्य प्रारूप!</gradient> &7Discord ID एक संख्यात्मक snowflake होना चाहिए।
   whitelist-submission-failed: <gradient:#FF5555:#AA0000>त्रुटि!</gradient> &7व्हाइटलिस्ट अनुरोध भेजने में विफल।
-  chat-filtered: '&cYour message was blocked by the chat filter.'
-  spam: '&cPlease don''t spam the chat!'
-  max-tickets: <gradient:#FFAA00:#FF5555>Limit Reached!</gradient> &7You already have &e%max% &7open ticket(s). Wait for them to be resolved.
+  chat-filtered: "&cआपका संदेश चैट फ़िल्टर ने रोक दिया।"
+  spam: "&cकृपया चैट में स्पैम न करें!"
+  max-tickets: "<gradient:#FFAA00:#FF5555>सीमा पूरी!</gradient> &7आपके पहले से &e%max% &7टिकट खुले हैं। उनके हल होने तक प्रतीक्षा करें।"
 success:
   verified: <gradient:#55FF55:#55FFFF>सफलता!</gradient> &7आपका खाता अब Discord से लिंक है!
   ticket-created: <gradient:#55FF55:#55FFFF>टिकट बनाया गया!</gradient> &7अपडेट के लिए Discord की जांच करें।
@@ -33,8 +33,13 @@ success:
   debug-enabled: <gradient:#55FF55:#55FFFF>डीबग मोड सक्षम!</gradient> &7विस्तृत लॉग प्रदर्शित होंगे।
   debug-disabled: <gradient:#AAAAAA:#555555>डीबग मोड अक्षम!</gradient> &7केवल महत्वपूर्ण संदेश प्रदर्शित होंगे।
   language-changed: <gradient:#55FF55:#55FFFF>भाषा बदली गई!</gradient> &7आपकी भाषा अब &e%language%&7 पर सेट है।
-  announcements-muted: '&aAnnouncements muted!'
-  announcements-unmuted: '&aAnnouncements unmuted!'
+  admin-added: "<gradient:#55FF55:#55FFFF>एडमिन जोड़ा गया!</gradient> &7Discord ID &e%id% &7अब एडमिन है।"
+  admin-removed: "<gradient:#55FF55:#55FFFF>एडमिन हटाया गया!</gradient> &7Discord ID &e%id% &7अब एडमिन नहीं है।"
+  embed-sent: "<gradient:#55FF55:#55FFFF>एम्बेड भेजा गया!</gradient> &7चैनल &e#%channel% &7पर सफलतापूर्वक भेजा गया।"
+  welcome-dm-reloaded: "<gradient:#55FF55:#55FFFF>फिर से लोड हुआ!</gradient> &7वेलकम DM मॉड्यूल फिर से लोड हो गया है।"
+  config-reloading: "<gradient:#55FFFF:#5555FF>फिर से लोड हो रहा है...</gradient> &7कॉन्फ़िगरेशन फिर से लोड हो रहा है।"
+  announcements-muted: "&aघोषणाएँ म्यूट की गईं!"
+  announcements-unmuted: "&aघोषणाएँ फिर से चालू की गईं!"
 verification:
   code-generated: <gradient:#55FFFF:#5555FF>सत्यापन कोड</gradient> &8» &e&l%code%
   code-expired: <gradient:#FF5555:#AA0000>कोड समाप्त!</gradient> &7नया कोड जनरेट करें।
@@ -47,11 +52,28 @@ verification:
   kick-message: '<gradient:#FF5555:#AA0000>सत्यापन आवश्यक!</gradient>
 
     &7आपको &e%minutes% &7मिनट के भीतर सत्यापित होना होगा!'
+  not-linked: "<gradient:#FFAA00:#FF5555>लिंक नहीं है!</gradient> &7आपका खाता Discord से लिंक नहीं है।"
+  unlink-success: "<gradient:#55FF55:#00AA00>खाते अनलिंक हुए!</gradient> &7आपका Discord खाता अनलिंक कर दिया गया है।"
+  locked-out: "<gradient:#FF5555:#AA0000>बहुत अधिक प्रयास!</gradient> &7सत्यापन &e%seconds%&7 सेकंड के लिए लॉक है।"
+  login-link-required: "<gradient:#55FFFF:#5555FF>जुड़ने के लिए अपना Discord खाता लिंक करें</gradient>\n\n&71. हमारे Discord से जुड़ें &b%invite%\n&72. वहाँ &e/link %code% &7लिखें\n&73. फिर से जुड़ें\n\n&8कोड %minutes% मिनट तक मान्य है।"
+  login-role-required: "&cजुड़ने के लिए आपको Discord रोल &e%role% &cचाहिए।\n&b%invite%"
+  login-not-in-discord: "&cजुड़ने के लिए आपको हमारे Discord सर्वर में होना चाहिए।\n&b%invite%"
+  login-discord-offline: "&eDiscord से कनेक्शन शुरू हो रहा है। कृपया एक मिनट बाद फिर कोशिश करें।"
+  login-try-later: "&eबहुत सारे खिलाड़ी जुड़ रहे हैं। कृपया कुछ मिनट बाद फिर कोशिश करें।"
+  login-unlinked: "&eआपका Discord खाता अनलिंक हो गया। नया कोड पाने के लिए फिर से जुड़ें।"
 tickets:
   created: '<gradient:#55FFFF:#5555FF>टिकट #%id%</gradient> &7बनाया गया! कर्मचारी जल्द ही मदद करेंगे।'
   closed: '<gradient:#AAAAAA:#555555>टिकट #%id%</gradient> &7बंद कर दिया गया।'
   not-found: <gradient:#FF5555:#AA0000>नहीं मिला!</gradient> &7टिकट मौजूद नहीं है।
   max-tickets: <gradient:#FFAA00:#FF5555>सीमा पूरी!</gradient> &7अधिकतम खुले टिकट सीमा पूरी।
+  created-hint: "&8• &7प्रकार: &e%type% &8• &7प्राथमिकता: &e%priority% &8• &7अपडेट के लिए Discord देखें।"
+  handled-by: "&8• &7संभालने वाले &f%handled_by%"
+  none-open: "&7आपका कोई खुला टिकट नहीं है। बनाने के लिए &e/support &7का उपयोग करें।"
+  which-ticket: "&7आपके एक से अधिक टिकट हैं। &e/support reply <नंबर> <संदेश> &7का उपयोग करें। आपके टिकट: &e/support list"
+  reply-usage: "&eउपयोग: /support reply [नंबर] <संदेश>"
+  reply-failed: "&cआपका जवाब नहीं भेजा जा सका। कृपया फिर कोशिश करें।"
+  questions-start: "&7कृपया &e%type% &7के लिए कुछ सवालों के जवाब दें। रोकने के लिए &ecancel &7लिखें।"
+  questions-cancelled: "&7कोई टिकट नहीं बनाया गया।"
 support:
   no-message: <gradient:#FF5555:#FFAA00>संदेश अनुपस्थित!</gradient> &7अपने टिकट के लिए एक संदेश प्रदान करें।
   created: <gradient:#55FF55:#55FFFF>सहायता टिकट बनाया गया!</gradient> &7Discord की जांच करें।
@@ -70,6 +92,8 @@ chat:
   minecraft-to-discord: '**%player%**: %message%'
   filtered: <gradient:#FF5555:#AA0000>संदेश अवरुद्ध!</gradient> &7चैट फ़िल्टर सक्रिय।
   spam-warning: <gradient:#FFAA00:#FF5555>धीरे करें!</gradient> &7चैट में स्पैम न करें।
+  reply-usage: "&eउपयोग: /dreply [#नंबर] <संदेश>&7. आप चैट में किसी Discord नाम पर क्लिक भी कर सकते हैं।"
+  reply-not-found: "&cऐसा कोई Discord संदेश नहीं है।"
 events:
   player-join: <gradient:#55FF55:#55FFFF>+</gradient> &7%player% शामिल हुए
   player-leave: <gradient:#FF5555:#FFAA00>-</gradient> &7%player% छोड़ गए
@@ -82,6 +106,18 @@ stats:
   mob-kills: '&8▸ <gradient:#55FF55:#00AA00>मोब मार</gradient>&8: &f%value%'
   playtime: '&8▸ <gradient:#AA00AA:#FF55FF>खेलने का समय</gradient>&8: &f%value%'
   not-found: <gradient:#FF5555:#AA0000>नहीं मिला!</gradient> &7खिलाड़ी आँकड़े अनुपलब्ध।
+  blocks-broken: "&8▸ <gradient:#FFAA00:#FF5555>तोड़े गए ब्लॉक</gradient>&8: &f%value%"
+  blocks-placed: "&8▸ <gradient:#55FF55:#55FFFF>रखे गए ब्लॉक</gradient>&8: &f%value%"
+  damage-dealt: "&8▸ <gradient:#FF5555:#AA0000>दिया गया नुकसान</gradient>&8: &f%value%"
+  damage-taken: "&8▸ <gradient:#AAAAAA:#FFAA00>मिला नुकसान</gradient>&8: &f%value%"
+  distance-walked: "&8▸ <gradient:#55FFFF:#55FF55>चली गई दूरी</gradient>&8: &f%value%"
+  jumps: "&8▸ <gradient:#FF55FF:#55FFFF>छलाँग</gradient>&8: &f%value%"
+  fish-caught: "&8▸ <gradient:#00AAFF:#55FFFF>पकड़ी गई मछलियाँ</gradient>&8: &f%value%"
+  items-crafted: "&8▸ <gradient:#FFAA00:#55FF55>बनाई गई वस्तुएँ</gradient>&8: &f%value%"
+  advancements: "&8▸ <gradient:#FFD700:#FFAA00>उपलब्धियाँ</gradient>&8: &f%value%"
+  footer: ""
+  compare-header: "&bआँकड़े: &f%player% &7vs &f%player2%"
+  compare-line: "&8▸ &7%stat%&8: &f%value% &8| &f%value2%"
 moderation:
   ban-success: <gradient:#FF5555:#AA0000>प्रतिबंधित!</gradient> &e%player% &7प्रतिबंधित हो गए।
   kick-success: <gradient:#FFAA00:#FF5555>निकाला गया!</gradient> &e%player% &7निकाल दिया गया।
@@ -154,3 +190,11 @@ info:
   reload-start: '&bReloading configuration...'
   plugin-info: <gradient:#55FFFF:#5555FF>=== XDiscordUltimate जानकारी ===</gradient>
   plugin-version: '&7संस्करण: &e%version%'
+  plugin-author: "&7निर्माता: &eXreaLabs"
+  plugin-description: "&7विवरण: &e%description%"
+  plugin-features: "&7विशेषताएँ:"
+  plugin-feature-1: "&7• Discord और Minecraft का एकीकरण"
+  plugin-feature-2: "&7• खिलाड़ी सत्यापन प्रणाली"
+  plugin-feature-3: "&7• रिपोर्ट और टिकट प्रणाली"
+  plugin-feature-5: "&7• एडमिन के लिए कंसोल एक्सेस"
+  plugin-help-reminder: "&7सहायता फिर से खोलने के लिए &b/discordhelp &7का उपयोग करें!"

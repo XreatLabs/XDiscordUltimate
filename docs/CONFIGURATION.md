@@ -77,14 +77,14 @@ Notable module keys:
 | `server-control.allowed-commands` | Per-command allow flags (`restart`, `stop`, `kick`, `tps`, `list`) |
 | `server-control.channel` | Control channel ID or name |
 | `server-control.require-role` / `control-role` | Discord role gate for server control |
-| `admin-alerts.tps-threshold` / `ram-threshold` / `check-interval` | Alert thresholds |
+| `admin-alerts.tps-threshold` / `ram-threshold` / `check-interval` / `cooldown-minutes` / `alerts.*` | Alert thresholds, repeats and switches |
 | `player-stats.lines` | Enable/rename each stat line by id (kills, playtime, and so on) |
 | `player-stats.snapshots.auto-reset` / `top-cache-minutes` | Snapshot resets and leaderboard cache refresh |
 | `server-status.channel-id` / `update-interval` | Status embed target and cadence |
 | `leaderboard.channel-id` / `top-players` / `default-type` | Leaderboard message settings |
 | `voice-channels.status-channel-id` / `status-channel-format` | Player count voice channel |
 | `voice-channels.enable-dynamic-channels` / `category-id` / `max-dynamic-channels` | Dynamic rooms |
-| `role-menus.panels` | Panel id, channel, title, and per-option label/emoji/style/role |
+| `role-menus.panels` | Panel id, channel, title, `mode`, `only-one`, `linked-only`, and per-option label/emoji/description/style/role |
 
 ## discord
 
