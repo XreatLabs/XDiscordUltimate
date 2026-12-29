@@ -1,5 +1,6 @@
 package com.xreatlabs.xdiscordultimate.discord;
 
+import net.dv8tion.jda.api.events.StatusChangeEvent;
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
 import com.xreatlabs.xdiscordultimate.modules.announcements.AnnouncementModule;
 import com.xreatlabs.xdiscordultimate.modules.stats.PlayerStatsModule;
@@ -44,6 +45,12 @@ public class DiscordListener implements EventListener {
     public void onEvent(GenericEvent event) {
         if (event instanceof ReadyEvent) {
             onReady((ReadyEvent) event);
+        } else if (event instanceof StatusChangeEvent) {
+            if (((StatusChangeEvent) event).getNewStatus() == JDA.Status.CONNECTED) {
+                SchedulerCompat.runTask(plugin, () -> {
+                    if (plugin.getDiscordManager().isReady()) plugin.getModuleManager().onDiscordReconnected();
+                });
+            }
         } else if (event instanceof MessageReceivedEvent) {
             onMessageReceived((MessageReceivedEvent) event);
         } else if (event instanceof GuildMemberJoinEvent) {
@@ -110,11 +117,15 @@ public class DiscordListener implements EventListener {
             plugin.getLogger().info("Received DM from " + author.getAsTag() + ": " + message);
         }
 
-        if (message.matches("\\d{6}")) {
+        int codeLength = plugin.getConfig().getInt("features.verification.code-length", 6);
+        if (!message.toLowerCase().startsWith("help") && message.matches("[A-Za-z0-9]{" + Math.max(1, codeLength) + "}")) {
+            // A lower-case word can be a code or just a word, so only answer it when the code exists
+            boolean surelyCode = message.matches(".*\\d.*") || message.equals(message.toUpperCase());
+            message = message.toUpperCase();
             com.xreatlabs.xdiscordultimate.database.DatabaseManager.VerificationCode verificationCode = plugin.getDatabaseManager().getVerificationCode(message);
             if (verificationCode != null && !verificationCode.isExpired()) {
                 event.getChannel().sendMessage("Code accepted. Use `/verify " + message + "` in-game.").queue();
-            } else {
+            } else if (surelyCode) {
                 event.getChannel().sendMessage("Invalid or expired verification code.").queue();
             }
         } else if (message.toLowerCase().startsWith("help")) {
@@ -254,17 +265,30 @@ public class DiscordListener implements EventListener {
     private void sendWelcomeMessage(TextChannel channel, Member member) {
         User user = member.getUser();
 
-        EmbedBuilder embed = EmbedUtils.successEmbed("Welcome!",
-            user.getAsMention() + " joined " + channel.getGuild().getName() + ".\n\n" +
-            "• Verify your Minecraft account: `/verify` in-game\n" +
-            "• Read the rules in <#YOUR_RULES_CHANNEL_ID>")
-            .setThumbnail(user.getAvatarUrl())
+        com.xreatlabs.xdiscordultimate.modules.Module verification =
+            plugin.getModuleManager().getModule("verification");
+        boolean canVerify = verification != null && verification.isEnabled();
+
+        String description = user.getAsMention() + " joined " + channel.getGuild().getName() + ".";
+        if (canVerify) {
+            description += "\n\n• Link your Minecraft account: press the button below, then use `/verify <code>` in-game";
+        }
+        String rulesChannelId = plugin.getConfig().getString("discord.channels.rules", "");
+        if (rulesChannelId != null && rulesChannelId.matches("\\d+")) {
+            description += (canVerify ? "\n" : "\n\n") + "• Read the rules in <#" + rulesChannelId + ">";
+        }
+
+        EmbedBuilder embed = EmbedUtils.successEmbed("Welcome!", description)
+            .setThumbnail(user.getEffectiveAvatarUrl())
             .setFooter("Member #" + channel.getGuild().getMemberCount(), null);
 
-        channel.sendMessageEmbeds(embed.build())
-            .setActionRow(net.dv8tion.jda.api.interactions.components.buttons.Button.primary("verify_button", "Get Verified")
-                .withEmoji(net.dv8tion.jda.api.entities.emoji.Emoji.fromUnicode("✅")))
-            .queue();
+        net.dv8tion.jda.api.requests.restaction.MessageCreateAction message = channel.sendMessageEmbeds(embed.build());
+        if (canVerify) {
+            message.setActionRow(net.dv8tion.jda.api.interactions.components.buttons.Button.primary(
+                    com.xreatlabs.xdiscordultimate.modules.verification.VerificationModule.VERIFY_BUTTON_ID, "Get Verified")
+                .withEmoji(net.dv8tion.jda.api.entities.emoji.Emoji.fromUnicode("✅")));
+        }
+        message.queue();
     }
 
     private void onGuildMemberRemove(GuildMemberRemoveEvent event) {

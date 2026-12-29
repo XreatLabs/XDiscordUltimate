@@ -1,5 +1,6 @@
 package com.xreatlabs.xdiscordultimate.modules.chatbridge;
 
+import com.xreatlabs.xdiscordultimate.integrations.LuckPermsBridge;
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
 import com.xreatlabs.xdiscordultimate.modules.Module;
 import com.xreatlabs.xdiscordultimate.utils.ColorUtils;
@@ -117,7 +118,7 @@ public class ChatBridgeModule extends Module implements Listener {
     @Override
     protected void onDisable() {
         // Unregister Discord listener
-        if (discordListener != null && plugin.getDiscordManager() != null && plugin.getDiscordManager().isReady()) {
+        if (discordListener != null && plugin.getDiscordManager() != null && plugin.getDiscordManager().getJDA() != null) {
             plugin.getDiscordManager().getJDA().removeEventListener(discordListener);
         }
         
@@ -127,7 +128,7 @@ public class ChatBridgeModule extends Module implements Listener {
         }
         
         // Unregister Minecraft events
-        AsyncPlayerChatEvent.getHandlerList().unregister(this);
+        org.bukkit.event.HandlerList.unregisterAll(this);
         
         info("Chat bridge module disabled");
     }
@@ -174,6 +175,8 @@ public class ChatBridgeModule extends Module implements Listener {
         final String WEBHOOK_NAME = "MC-Chat-Bridge";
         chatChannel.retrieveWebhooks().queue(webhooks -> {
             for (net.dv8tion.jda.api.entities.Webhook webhook : webhooks) {
+                // A webhook made by another bot has no token, and messages cannot be sent without it
+                if (webhook.getToken() == null) continue;
                 // Check for our webhook (also check old name for backwards compatibility)
                 if (WEBHOOK_NAME.equals(webhook.getName()) || "XDiscordUltimate".equals(webhook.getName())) {
                     managedWebhook = webhook;
@@ -349,18 +352,12 @@ public class ChatBridgeModule extends Module implements Listener {
         // Try to get prefix/suffix from LuckPerms
         if (plugin.isLuckPermsEnabled() && plugin.getLuckPerms() != null) {
             try {
-                net.luckperms.api.LuckPerms luckPerms = (net.luckperms.api.LuckPerms) plugin.getLuckPerms();
-                net.luckperms.api.model.user.User user = luckPerms.getUserManager().getUser(player.getUniqueId());
-                
-                if (user != null) {
-                    net.luckperms.api.cacheddata.CachedMetaData metaData = user.getCachedData().getMetaData();
-                    
-                    if (showPlayerPrefix && metaData.getPrefix() != null) {
-                        prefix = stripMinecraftColors(metaData.getPrefix());
-                    }
-                    if (showPlayerSuffix && metaData.getSuffix() != null) {
-                        suffix = stripMinecraftColors(metaData.getSuffix());
-                    }
+                String[] meta = LuckPermsBridge.prefixAndSuffix(plugin.getLuckPerms(), player.getUniqueId());
+                if (showPlayerPrefix && meta[0] != null) {
+                    prefix = stripMinecraftColors(meta[0]);
+                }
+                if (showPlayerSuffix && meta[1] != null) {
+                    suffix = stripMinecraftColors(meta[1]);
                 }
             } catch (Exception e) {
                 debug("Failed to get LuckPerms prefix/suffix: " + e.getMessage());
@@ -809,8 +806,8 @@ public class ChatBridgeModule extends Module implements Listener {
 
         debug("[Join/Leave] useWebhook=" + useWebhook + ", webhookUrl=" + (effectiveWebhookUrl != null ? "set" : "null") + ", player=" + (player != null ? player.getName() : "null"));
 
-        // Try webhook - use player name/avatar when available so events look like they come from the player
-        if (useWebhook && effectiveWebhookUrl != null && !effectiveWebhookUrl.isEmpty()) {
+        // The webhook always posts in the chat channel, so only use it for messages meant for that channel
+        if (isChatChannel(channelId) && useWebhook && effectiveWebhookUrl != null && !effectiveWebhookUrl.isEmpty()) {
             debug("[Join/Leave] Sending via webhook");
             webhookManager.sendMessage(effectiveWebhookUrl, webhookName, avatarUrl, message)
                 .thenAccept(success -> {
@@ -829,20 +826,45 @@ public class ChatBridgeModule extends Module implements Listener {
         sendSystemMessageFallbackWithPlayer(message, color, channelId, player);
     }
     
-    private void sendSystemMessageFallback(String message, Color color, String channelId) {
-        sendSystemMessageFallbackWithPlayer(message, color, channelId, null);
+    private boolean isChatChannel(String channelId) {
+        if (channelId == null || channelId.isEmpty() || channelId.equals(chatChannelName)) return true;
+        TextChannel chat = getChatChannel();
+        return chat != null && chat.getId().equals(channelId);
+    }
+
+    /**
+     * Send a message to the staff log channel. It is dropped when no log channel is configured,
+     * and never ends up in the public chat channel.
+     */
+    public void sendLogMessage(String message, Color color) {
+        if (plugin.getDiscordManager() == null || !plugin.getDiscordManager().isReady()) return;
+
+        TextChannel channel = getServerLogChannel();
+        if (channel == null) {
+            debug("No log channel configured, dropping log message");
+            return;
+        }
+
+        channel.sendMessageEmbeds(new EmbedBuilder()
+                .setColor(color != null ? color : EmbedUtils.BRAND_SECONDARY)
+                .setDescription(message.length() > 4000 ? message.substring(0, 4000) + "…" : message)
+                .setTimestamp(Instant.now())
+                .build())
+            .queue(null, error -> warning("Failed to send log message: " + error.getMessage()));
+    }
+
+    private TextChannel getServerLogChannel() {
+        String spec = plugin.getConfig().getString("features.server-logging.logs-channel-id", "");
+        if (spec == null || spec.trim().isEmpty()) {
+            spec = plugin.getConfig().getString("discord.channels.logs", "");
+        }
+        if (spec == null || spec.trim().isEmpty()) return null;
+        return plugin.getDiscordManager().findTextChannel(spec);
     }
     
     private void sendSystemMessageFallbackWithPlayer(String message, Color color, String channelId, Player player) {
-        TextChannel channel = null;
-        if (channelId != null && !channelId.isEmpty()) {
-            channel = plugin.getDiscordManager().getTextChannelById(channelId);
-        }
-
-        if (channel == null) {
-            channel = getChatChannel();
-        }
-
+        TextChannel channel = isChatChannel(channelId)
+            ? getChatChannel() : plugin.getDiscordManager().getTextChannelById(channelId);
         if (channel == null) return;
 
         // Always use embed with player avatar when available
@@ -904,6 +926,11 @@ public class ChatBridgeModule extends Module implements Listener {
     public void sendDeathMessage(Player player, String deathMessage) {
         String message = plugin.getConfig().getString("messages.death-message", 
             "%player% %death_message%");
+        // Minecraft's own death messages already start with the player's name
+        int playerAt = message.indexOf("%player%");
+        if (playerAt >= 0 && playerAt < message.indexOf("%death_message%") && deathMessage.startsWith(player.getName() + " ")) {
+            deathMessage = deathMessage.substring(player.getName().length() + 1);
+        }
         message = message.replace("%player%", player.getName())
                         .replace("%death_message%", deathMessage);
         

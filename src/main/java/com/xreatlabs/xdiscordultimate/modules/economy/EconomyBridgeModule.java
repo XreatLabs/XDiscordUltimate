@@ -28,6 +28,8 @@ public class EconomyBridgeModule extends Module {
 
     private static final String ECONOMY_CLASS = "net.milkbowl.vault.economy.Economy";
 
+    private static final String ECONOMY_REJECTED = "The economy plugin rejected this change.";
+
     private final Object lock = new Object();
 
     private volatile Object economyProvider;
@@ -72,7 +74,7 @@ public class EconomyBridgeModule extends Module {
 
     @Override
     protected void onDisable() {
-        if (listener != null && plugin.getDiscordManager() != null && plugin.getDiscordManager().isReady()) {
+        if (listener != null && plugin.getDiscordManager() != null && plugin.getDiscordManager().getJDA() != null) {
             plugin.getDiscordManager().getJDA().removeEventListener(listener);
         }
     }
@@ -308,6 +310,10 @@ public class EconomyBridgeModule extends Module {
         String targetName = event.getOption("player").getAsString();
         double amount = event.getOption("amount").getAsDouble();
 
+        if (!MoneyTransfer.isValidAmount(amount)) {
+            event.getHook().editOriginal("The amount must be greater than zero.").queue();
+            return;
+        }
         if (amount < minTransfer) {
             event.getHook().editOriginal("Minimum transfer amount is " + currencySymbol + minTransfer).queue();
             return;
@@ -338,18 +344,21 @@ public class EconomyBridgeModule extends Module {
                 return;
             }
 
-            double senderBalance = getBalance(sender);
             double totalCost = amount + (amount * transferTax);
 
-            if (senderBalance < totalCost) {
-                event.getHook().editOriginal("Insufficient funds! You need " + currencySymbol
-                    + String.format("%.2f", totalCost) + " (including " + (transferTax * 100) + "% tax)").queue();
-                return;
-            }
-
+            // Check and move the money in one step on the main thread, so requests sent
+            // at the same time cannot spend the same balance twice
             SchedulerCompat.runTask(plugin, () -> {
-                withdraw(sender, totalCost);
-                deposit(target, amount);
+                MoneyTransfer.Result result = MoneyTransfer.transfer(
+                    account(sender), account(target), amount, transferTax);
+                if (result != MoneyTransfer.Result.SUCCESS) {
+                    event.getHook().editOriginal(transferError(result, totalCost)).queue();
+                    if (result == MoneyTransfer.Result.REFUND_FAILED) {
+                        error("Could not refund " + totalCost + " to " + sender.getName()
+                            + " after a failed payment to " + target.getName() + ". Please refund it manually.");
+                    }
+                    return;
+                }
 
                 DecimalFormat df = new DecimalFormat("#,##0.00");
 
@@ -384,6 +393,39 @@ public class EconomyBridgeModule extends Module {
         });
     }
 
+    private String transferError(MoneyTransfer.Result result, double totalCost) {
+        switch (result) {
+            case INSUFFICIENT_FUNDS:
+                return "Insufficient funds! You need " + currencySymbol + String.format("%.2f", totalCost)
+                    + (transferTax > 0 ? " (including " + (transferTax * 100) + "% tax)" : "");
+            case INVALID_AMOUNT:
+                return "The amount must be greater than zero.";
+            case REFUND_FAILED:
+                return "The payment failed and could not be refunded automatically. Please contact staff.";
+            default:
+                return "The economy plugin rejected the payment. No money was sent.";
+        }
+    }
+
+    private MoneyTransfer.Account account(OfflinePlayer player) {
+        return new MoneyTransfer.Account() {
+            @Override
+            public double balance() {
+                return getBalance(player);
+            }
+
+            @Override
+            public boolean withdraw(double amount) {
+                return EconomyBridgeModule.this.withdraw(player, amount);
+            }
+
+            @Override
+            public boolean deposit(double amount) {
+                return EconomyBridgeModule.this.deposit(player, amount);
+            }
+        };
+    }
+
     private void handleEconomyAdminCommand(SlashCommandInteractionEvent event) {
         String userId = event.getUser().getId();
         if (!plugin.getAdminUtils().isTrustedAdmin(userId)) {
@@ -397,6 +439,13 @@ public class EconomyBridgeModule extends Module {
         String playerName = event.getOption("player").getAsString();
         double amount = event.getOption("amount").getAsDouble();
 
+        boolean validAmount = "set".equals(action)
+            ? Double.isFinite(amount) && amount >= 0 : MoneyTransfer.isValidAmount(amount);
+        if (!validAmount) {
+            event.getHook().editOriginal("Invalid amount! Use a positive number.").queue();
+            return;
+        }
+
         OfflinePlayer player = Bukkit.getOfflinePlayer(playerName);
         if (!player.hasPlayedBefore()) {
             event.getHook().editOriginal("Player **" + playerName + "** not found!").queue();
@@ -408,19 +457,29 @@ public class EconomyBridgeModule extends Module {
         SchedulerCompat.runTask(plugin, () -> {
             switch (action) {
                 case "give":
-                    deposit(player, amount);
+                    if (!deposit(player, amount)) {
+                        event.getHook().editOriginal(ECONOMY_REJECTED).queue();
+                        return;
+                    }
                     sendAdminResult(event, "Gave " + currencySymbol + df.format(amount) + " to " + player.getName()
                         + "\nNew balance: " + currencySymbol + df.format(getBalance(player)));
                     break;
                 case "take":
-                    withdraw(player, amount);
+                    if (!withdraw(player, amount)) {
+                        event.getHook().editOriginal(ECONOMY_REJECTED).queue();
+                        return;
+                    }
                     sendAdminResult(event, "Took " + currencySymbol + df.format(amount) + " from " + player.getName()
                         + "\nNew balance: " + currencySymbol + df.format(getBalance(player)));
                     break;
                 case "set":
-                    double current = getBalance(player);
-                    withdraw(player, current);
-                    deposit(player, amount);
+                    double difference = amount - getBalance(player);
+                    boolean changed = difference == 0
+                        || (difference > 0 ? deposit(player, difference) : withdraw(player, -difference));
+                    if (!changed) {
+                        event.getHook().editOriginal(ECONOMY_REJECTED).queue();
+                        return;
+                    }
                     sendAdminResult(event, "Set " + player.getName() + "'s balance to " + currencySymbol + df.format(amount));
                     break;
                 default:
@@ -462,26 +521,35 @@ public class EconomyBridgeModule extends Module {
         }
     }
 
-    private void deposit(OfflinePlayer player, double amount) {
-        invoke(methodDeposit, player, amount);
+    private boolean deposit(OfflinePlayer player, double amount) {
+        return invoke(methodDeposit, player, amount);
     }
 
-    private void withdraw(OfflinePlayer player, double amount) {
-        invoke(methodWithdraw, player, amount);
+    private boolean withdraw(OfflinePlayer player, double amount) {
+        return invoke(methodWithdraw, player, amount);
     }
 
-    private void invoke(Method method, OfflinePlayer player, double amount) {
-        Method m;
+    /**
+     * Run a Vault operation. Returns true only when the economy plugin confirms it.
+     */
+    private boolean invoke(Method method, OfflinePlayer player, double amount) {
         Object provider;
         synchronized (lock) {
-            if (method == null || economyProvider == null) return;
-            m = method;
+            if (method == null || economyProvider == null) return false;
             provider = economyProvider;
         }
         try {
-            m.invoke(provider, player, amount);
+            Object response = method.invoke(provider, player, amount);
+            if (response == null) return false;
+            boolean success = (Boolean) response.getClass().getMethod("transactionSuccess").invoke(response);
+            if (!success) {
+                warning("Economy plugin rejected a transaction for " + player.getName() + ": "
+                    + response.getClass().getField("errorMessage").get(response));
+            }
+            return success;
         } catch (Exception e) {
             warning("Vault economy operation failed: " + e.getMessage());
+            return false;
         }
     }
 

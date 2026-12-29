@@ -82,15 +82,29 @@ public class WebhookManager {
      * The send is scheduled so the caller thread is never blocked by rate limiting.
      */
     public CompletableFuture<Boolean> sendMessage(String webhookUrl, String username, String avatarUrl, String content) {
+        return scheduleSend(webhookUrl, buildMessagePayload(username, avatarUrl, content));
+    }
+
+    static JsonObject buildMessagePayload(String username, String avatarUrl, String content) {
+        JsonObject json = basePayload(username, avatarUrl);
+        json.addProperty("content", content);
+        return json;
+    }
+
+    /**
+     * Common payload fields. Mentions are always disabled: webhooks may ping @everyone by default,
+     * and the content comes from Minecraft players.
+     */
+    private static JsonObject basePayload(String username, String avatarUrl) {
         JsonObject json = new JsonObject();
         json.addProperty("username", sanitizeUsername(username));
-        json.addProperty("content", content);
-
         if (avatarUrl != null && !avatarUrl.isEmpty()) {
             json.addProperty("avatar_url", avatarUrl);
         }
-
-        return scheduleSend(webhookUrl, json);
+        JsonObject allowedMentions = new JsonObject();
+        allowedMentions.add("parse", new com.google.gson.JsonArray());
+        json.add("allowed_mentions", allowedMentions);
+        return json;
     }
 
     /**
@@ -107,11 +121,7 @@ public class WebhookManager {
         com.google.gson.JsonArray embeds = new com.google.gson.JsonArray();
         embeds.add(embed);
 
-        JsonObject json = new JsonObject();
-        json.addProperty("username", sanitizeUsername(username));
-        if (avatarUrl != null && !avatarUrl.isEmpty()) {
-            json.addProperty("avatar_url", avatarUrl);
-        }
+        JsonObject json = basePayload(username, avatarUrl);
         json.add("embeds", embeds);
 
         return scheduleSend(webhookUrl, json);
@@ -122,11 +132,10 @@ public class WebhookManager {
      */
     private CompletableFuture<Boolean> scheduleSend(String webhookUrl, JsonObject json) {
         long now = System.currentTimeMillis();
-        long lastSend = lastSendTimePerWebhook.getOrDefault(webhookUrl, 0L);
-        long delay = Math.max(0, MIN_MESSAGE_INTERVAL_MS - (now - lastSend));
-
-        // Record the scheduled send time to maintain spacing between consecutive calls
-        lastSendTimePerWebhook.put(webhookUrl, now + delay);
+        // Reserve the next send slot atomically, so concurrent callers keep their spacing
+        long sendAt = lastSendTimePerWebhook.merge(webhookUrl, now,
+            (last, current) -> Math.max(current, last + MIN_MESSAGE_INTERVAL_MS));
+        long delay = Math.max(0, sendAt - now);
 
         CompletableFuture<Boolean> future = new CompletableFuture<>();
         scheduler.schedule(() -> executeSend(webhookUrl, json, future), delay, TimeUnit.MILLISECONDS);
@@ -207,7 +216,7 @@ public class WebhookManager {
     /**
      * Sanitize username for Discord webhook (2-80 chars, no @everyone/@here)
      */
-    private String sanitizeUsername(String username) {
+    private static String sanitizeUsername(String username) {
         if (username == null || username.isEmpty()) {
             return "Player";
         }

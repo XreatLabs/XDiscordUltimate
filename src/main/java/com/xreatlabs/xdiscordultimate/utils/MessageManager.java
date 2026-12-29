@@ -12,6 +12,7 @@ import java.io.File;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.util.*;
+import java.util.function.UnaryOperator;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 
@@ -95,7 +96,7 @@ public class MessageManager {
 
         InputStream defConfigStream = plugin.getResource(LANG_FOLDER + "/" + MESSAGES_PREFIX + DEFAULT_LANGUAGE + ".yml");
         if (defConfigStream != null) {
-            YamlConfiguration defConfig = YamlConfiguration.loadConfiguration(new InputStreamReader(defConfigStream));
+            YamlConfiguration defConfig = YamlConfiguration.loadConfiguration(new InputStreamReader(defConfigStream, java.nio.charset.StandardCharsets.UTF_8));
             messagesConfig.setDefaults(defConfig);
         }
 
@@ -143,7 +144,7 @@ public class MessageManager {
 
         InputStream defConfigStream = plugin.getResource(LANG_FOLDER + "/" + MESSAGES_PREFIX + DEFAULT_LANGUAGE + ".yml");
         if (defConfigStream != null) {
-            YamlConfiguration defConfig = YamlConfiguration.loadConfiguration(new InputStreamReader(defConfigStream));
+            YamlConfiguration defConfig = YamlConfiguration.loadConfiguration(new InputStreamReader(defConfigStream, java.nio.charset.StandardCharsets.UTF_8));
             config.setDefaults(defConfig);
         }
 
@@ -333,23 +334,37 @@ public class MessageManager {
     }
 
     public String getMessage(String path, Map<String, String> placeholders) {
-        String message = getMessage(path);
+        String message = messagesConfig.getString(path);
+        return message == null ? getMessage(path) : fill(message, placeholders, this::colorize);
+    }
 
+    /**
+     * Fill in placeholders and apply colors. Gradients put a color code between all characters, which
+     * breaks up placeholders, so each one is first replaced by a single stand-in character. The values
+     * go in after coloring, without color codes, so that player input cannot change the message.
+     */
+    static String fill(String template, Map<String, String> placeholders, UnaryOperator<String> colorize) {
+        String message = template;
+        Map<String, String> late = new HashMap<>();
+        char standIn = '\uE000';
         for (Map.Entry<String, String> entry : placeholders.entrySet()) {
+            String value = String.valueOf(entry.getValue());
+            if (value.matches("[^&§<#\uE000-\uF8FF]*")) {
+                message = message.replace(entry.getKey(), value);
+            } else {
+                late.put(String.valueOf(standIn), value.replaceAll("(?i)§[0-9a-fk-orx]", "").replace("§", ""));
+                message = message.replace(entry.getKey(), String.valueOf(standIn++));
+            }
+        }
+        message = colorize.apply(message);
+        for (Map.Entry<String, String> entry : late.entrySet()) {
             message = message.replace(entry.getKey(), entry.getValue());
         }
-
         return message;
     }
 
     public String getMessage(UUID playerUuid, String path, Map<String, String> placeholders) {
-        String message = getMessage(playerUuid, path);
-
-        for (Map.Entry<String, String> entry : placeholders.entrySet()) {
-            message = message.replace(entry.getKey(), entry.getValue());
-        }
-
-        return message;
+        return fill(getMessageRaw(playerUuid, path), placeholders, this::colorize);
     }
 
     public String getMessage(String path, String placeholder, String value) {
@@ -397,7 +412,8 @@ public class MessageManager {
         if (player == null || message == null || url == null) return;
         try {
             net.md_5.bungee.api.chat.TextComponent component =
-                new net.md_5.bungee.api.chat.TextComponent(prefix + colorize(message));
+                new net.md_5.bungee.api.chat.TextComponent(
+                    net.md_5.bungee.api.chat.TextComponent.fromLegacyText(prefix + colorize(message)));
             component.setClickEvent(new net.md_5.bungee.api.chat.ClickEvent(
                 net.md_5.bungee.api.chat.ClickEvent.Action.OPEN_URL, url));
             player.spigot().sendMessage(component);

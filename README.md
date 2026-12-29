@@ -2,7 +2,7 @@
 
 The most comprehensive Discord integration plugin for Minecraft servers. Features modern slash commands, chat bridge, verification system, tickets, moderation, and much more.
 
-![Version](https://img.shields.io/badge/version-1.3.0-blue)
+![Version](https://img.shields.io/badge/version-1.3.1-blue)
 ![Minecraft](https://img.shields.io/badge/minecraft-1.16.5+-green)
 ![Java](https://img.shields.io/badge/java-17+-orange)
 ![Discord](https://img.shields.io/badge/discord-JDA_5.0-7289da)
@@ -18,6 +18,22 @@ The most comprehensive Discord integration plugin for Minecraft servers. Feature
 - [Modrinth](https://modrinth.com/plugin/xdiscordultimate)
 - [GitHub Releases](https://github.com/XreatLabs/XDiscordUltimate/releases)
 
+## What's New in 1.3.1
+
+**Security - please update.** Older versions shipped a Discord user ID (`917098673127694428`) in the default `adminIDs`. That account could run console commands on any server that kept the default config. 1.3.1 removes it from your config.yml once, on the first start after updating. If you cannot update right now, delete it from `adminIDs` yourself.
+
+- **Starts without LuckPerms** - 1.3.0 failed to enable on servers that did not have LuckPerms installed.
+- **`/whitelist` works again** - the plugin's own command was hiding the Minecraft one. Players now use `/whitelistrequest`.
+- **Private commands stay private** - `/login`, `/register`, `/msg` and similar commands are left out of the Discord command log. If you stream the console to Discord, the command name can still appear there, with everything after it hidden. Command logs go only to your logs channel, never to the chat channel.
+- **No unwanted pings** - Minecraft chat sent through a webhook can no longer mention `@everyone` or roles.
+- **Database fixes** - MySQL and PostgreSQL work, statistics are no longer reset by other updates, and 1.3.0 SQLite databases are upgraded automatically.
+- **Economy** - `/pay` cannot lose or duplicate money when a payment fails.
+- **Moderation** - mutes expire, offline players can be muted, and the filter no longer blocks words like "glass".
+- **Reload** - `/xdiscord reload` applies module settings, including turning modules on and off.
+- **Console** - commands run from Discord show their real output, and `/xdiscord setup` works from the server console.
+- **Channel IDs** - the whitelist, announcement and bot console channels accept an ID as well as a name.
+- **Also fixed** - chat through a webhook when another bot had made one, `/stats` for new players, placeholders inside gradient messages, the verify button, ticket feedback in DMs, welcome DMs, and block and craft statistics.
+
 ## What's New in 1.3.0
 
 - **Ticket upgrades** - per-type open limits, creation cooldown, close reasons, 1-5 star feedback DMs, ticket participants, and HTML transcripts.
@@ -26,7 +42,7 @@ The most comprehensive Discord integration plugin for Minecraft servers. Feature
 - **Two-way moderation sync** - Discord timeouts and mute roles now mute Minecraft chat, mutes persist across restarts, and auto-moderation actions are logged to Discord.
 - **Minecraft-side polish** - `/support` opens a ticket GUI, ticket links are clickable in chat, and player stats can be shown in the tab list.
 - **Integrations** - LuckPerms group to Discord role sync, Vault rewards for verifying, and a configurable Spigot update-checker ID.
-- **Folia-ready scheduler bridge** - all scheduling is routed through a `SchedulerCompat` layer that falls back to the Bukkit scheduler and can be adapted for Folia.
+- **Scheduler bridge** - scheduling is routed through a `SchedulerCompat` layer. Folia itself is not supported yet.
 - **Ops quality of life** - `/xdiscord reload <module>`, `/xdiscord stats snapshot|reset`, startup config validation, tickets.yml backups, and moderation history persistence.
 
 ## What's New in 1.2.0
@@ -72,8 +88,8 @@ discord:
 ## Building from source
 
 ```bash
-gradle build            # release jar:  build/libs/XDiscordUltimate-1.3.0.jar
-gradle shadowJar -Pdev  # development jar: build/libs/XDiscordUltimate-1.3.0-DEV.jar
+./gradlew test shadowJar   # release jar:     build/libs/XDiscordUltimate-1.3.1.jar
+./gradlew shadowJar -Pdev  # development jar: build/libs/XDiscordUltimate-1.3.1-DEV.jar
 ```
 
 The `-Pdev` flag appends a `-DEV` suffix to the plugin version so development builds are easy to tell apart from releases. Requires JDK 17 or newer.

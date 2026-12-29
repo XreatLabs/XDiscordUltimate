@@ -32,6 +32,7 @@ import java.util.ArrayList;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import com.xreatlabs.xdiscordultimate.utils.SchedulerCompat;
+import com.xreatlabs.xdiscordultimate.utils.StatisticTotals;
 
 public class LeaderboardModule extends Module {
 
@@ -96,7 +97,7 @@ public class LeaderboardModule extends Module {
         if (updateTask != null) {
             updateTask.cancel();
         }
-        if (listener != null && plugin.getDiscordManager() != null && plugin.getDiscordManager().isReady()) {
+        if (listener != null && plugin.getDiscordManager() != null && plugin.getDiscordManager().getJDA() != null) {
             plugin.getDiscordManager().getJDA().removeEventListener(listener);
         }
         statsCache.clear();
@@ -457,13 +458,13 @@ public class LeaderboardModule extends Module {
             .collect(Collectors.toList());
     }
 
-    private void updateStatsCache() {
+    private synchronized void updateStatsCache() {
         long now = System.currentTimeMillis();
         if (now - lastCacheUpdate < CACHE_DURATION && !statsCache.isEmpty()) {
             return; // Use cached data
         }
 
-        statsCache.clear();
+        Map<UUID, PlayerLeaderboardStats> updated = new HashMap<>();
 
         // Get all players who have played before
         for (OfflinePlayer player : Bukkit.getOfflinePlayers()) {
@@ -477,17 +478,9 @@ public class LeaderboardModule extends Module {
 
                     double kdRatio = deaths > 0 ? (double) kills / deaths : kills;
 
-                    long blocksMined = 0L;
-                    long blocksPlaced = 0L;
+                    StatisticTotals totals = StatisticTotals.of(player);
                     long distanceMeters = 0L;
 
-                    try {
-                        blocksMined = player.getStatistic(Statistic.MINE_BLOCK);
-                    } catch (NoSuchMethodError | NoSuchFieldError | IllegalStateException ignored) {
-                        // Older Bukkit API may not have this overload
-                    }
-                    // Statistic.PLACE_BLOCK not available in all Bukkit versions
-                    blocksPlaced = 0;
                     try {
                         // Distance is stored in centimeters in Bukkit
                         distanceMeters = player.getStatistic(Statistic.WALK_ONE_CM)
@@ -506,7 +499,7 @@ public class LeaderboardModule extends Module {
                     } catch (NoSuchMethodError | NoSuchFieldError | IllegalStateException | NoClassDefFoundError ignored) {
                     }
 
-                    statsCache.put(player.getUniqueId(), new PlayerLeaderboardStats(
+                    updated.put(player.getUniqueId(), new PlayerLeaderboardStats(
                         player.getName(),
                         player.getUniqueId(),
                         kills,
@@ -514,8 +507,8 @@ public class LeaderboardModule extends Module {
                         kdRatio,
                         mobKills,
                         playtimeMinutes,
-                        blocksMined,
-                        blocksPlaced,
+                        totals.blocksMined,
+                        totals.blocksPlaced,
                         distanceMeters
                     ));
                 } catch (Exception e) {
@@ -524,7 +517,9 @@ public class LeaderboardModule extends Module {
             }
         }
 
-        lastCacheUpdate = now;
+        statsCache.keySet().retainAll(updated.keySet());
+        statsCache.putAll(updated);
+        lastCacheUpdate = System.currentTimeMillis();
         debug("Stats cache updated: " + statsCache.size() + " players");
     }
 

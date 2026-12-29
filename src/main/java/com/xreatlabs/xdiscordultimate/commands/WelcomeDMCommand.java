@@ -92,17 +92,13 @@ public class WelcomeDMCommand implements CommandExecutor, TabCompleter {
 
     private void handleReload(CommandSender sender) {
         plugin.getMessageManager().sendInfo(sender, "Reloading Welcome DM module...");
-        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
-            WelcomeDMModule module = plugin.getModuleManager().getModule(WelcomeDMModule.class);
-            if (module != null) {
-                module.reload();
-                plugin.getServer().getScheduler().runTask(plugin, () ->
-                    plugin.getMessageManager().sendSuccess(sender, "Welcome DM module reloaded"));
-            } else {
-                plugin.getServer().getScheduler().runTask(plugin, () ->
-                    plugin.getMessageManager().sendError(sender, "Welcome DM module not loaded"));
-            }
-        });
+        WelcomeDMModule module = plugin.getModuleManager().getModule(WelcomeDMModule.class);
+        if (module != null) {
+            module.reload();
+            plugin.getMessageManager().sendSuccess(sender, "Welcome DM module reloaded");
+        } else {
+            plugin.getMessageManager().sendError(sender, "Welcome DM module not loaded");
+        }
     }
 
     private void sendHelp(CommandSender sender, String label) {

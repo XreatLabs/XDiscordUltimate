@@ -9,7 +9,7 @@ Keys under `features.bot-console`:
 | Key | Default | Description |
 | --- | --- | --- |
 | `enabled` | `true` | Enables the module. |
-| `console-channel` | `"bot-console"` | Channel used for console streaming and text commands. |
+| `console-channel` | `"bot-console"` | Channel name or ID, used for console streaming and text commands. |
 | `allow-dm` | `false` | Inverted in code: console input is enabled when this is `false`. |
 | `command-prefix` | `"!"` | Shipped key; text dispatch uses `discord.text-command-prefix` (`!`) instead. |
 
@@ -36,6 +36,8 @@ Text equivalents in the console channel: `!console`, `!server`, `!game`, `!sessi
 
 ## Notes
 
+- Commands reply with the output they print to the console, cut to fit one Discord message.
+- Login and private message commands are redacted from the stream.
 - Keep the console channel private; it exposes raw console output.
 - Admin status is re-checked on every text command, so removing an ID from `adminIDs` takes effect immediately.
 - `/session stop` returns a transcript of console activity captured during the session.

@@ -68,12 +68,24 @@ public class VoiceChannelModule extends Module {
         if (updateTask != null) {
             updateTask.cancel();
         }
-        if (voiceListener != null && plugin.getDiscordManager() != null && plugin.getDiscordManager().isReady()) {
+        if (voiceListener != null && plugin.getDiscordManager() != null && plugin.getDiscordManager().getJDA() != null) {
             plugin.getDiscordManager().getJDA().removeEventListener(voiceListener);
         }
         
         // Clean up dynamic channels
         cleanupDynamicChannels();
+    }
+
+    /**
+     * A restart would delete voice rooms that people are using.
+     */
+    @Override
+    public void reloadConfig() {
+        loadConfiguration();
+        if (isDiscordReady()) {
+            startUpdateTask();
+            SchedulerCompat.runTaskLaterAsync(plugin, this::updateStatusChannel, 60L);
+        }
     }
 
     @Override

@@ -104,9 +104,6 @@ public class AnnouncementModule extends Module implements Listener {
         }
         bossBars.clear();
 
-        // Save muted players
-        saveMutedPlayers();
-        
         info("Announcements module disabled");
     }
 
@@ -302,6 +299,8 @@ public class AnnouncementModule extends Module implements Listener {
     
     private void loadAnnouncements() {
         org.bukkit.configuration.ConfigurationSection config = getConfig();
+        announcements.clear();
+        loadMutedPlayers(config);
         
         // First try to load from "scheduled" section (new format)
         ConfigurationSection section = config != null ? config.getConfigurationSection("scheduled") : null;
@@ -409,7 +408,7 @@ public class AnnouncementModule extends Module implements Listener {
             if (toMinecraft && toDiscord) destinations = "Minecraft & Discord";
             else if (toMinecraft) destinations = "Minecraft only";
             else if (toDiscord) destinations = "Discord only";
-            plugin.getMessageManager().sendSuccess(sender, "Announcement sent to " + destinations + "!");
+            plugin.getMessageManager().sendRawMessage(sender, "&aAnnouncement sent to " + destinations + "!");
         }
     }
     
@@ -711,11 +710,7 @@ public class AnnouncementModule extends Module implements Listener {
             return null;
         }
         
-        return plugin.getDiscordManager().getMainGuild()
-            .getTextChannelsByName(announcementChannel, true)
-            .stream()
-            .findFirst()
-            .orElse(null);
+        return plugin.getDiscordManager().findTextChannel(announcementChannel);
     }
     
     /**
@@ -731,6 +726,7 @@ public class AnnouncementModule extends Module implements Listener {
             mutedPlayers.add(uuid);
             plugin.getMessageManager().sendSuccess(player, "success.announcements-muted");
         }
+        saveMutedPlayers();
     }
     
     /**
@@ -803,6 +799,17 @@ public class AnnouncementModule extends Module implements Listener {
         }
     }
     
+    private void loadMutedPlayers(ConfigurationSection config) {
+        mutedPlayers.clear();
+        if (config == null) return;
+        for (String id : config.getStringList("muted-players")) {
+            try {
+                mutedPlayers.add(UUID.fromString(id));
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+    }
+
     private void saveMutedPlayers() {
         List<String> mutedList = mutedPlayers.stream()
             .map(UUID::toString)

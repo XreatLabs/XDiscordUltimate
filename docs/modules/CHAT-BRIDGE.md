@@ -45,6 +45,7 @@ None.
 
 ## Notes
 
+- Webhook messages never ping `@everyone`, roles or users.
 - Prefer `chat-channel-id` over the channel name; names break when a channel is renamed.
 - Join, leave, and death embeds include the player avatar and use Discord shortcodes such as `:arrow_right:` in the default messages.
 - `use-webhook` requires a valid `webhook-url`; leave `auto-create-webhook` enabled to let the bot manage one.

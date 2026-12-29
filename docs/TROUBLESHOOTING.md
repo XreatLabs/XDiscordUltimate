@@ -62,7 +62,7 @@ Anything disabled in the portal must also be disabled in the config, and vice ve
 - `Failed to initialize database!` disables the plugin. Fix the underlying connection issue first.
 - SQLite (default): verify the plugin folder is writable and `data.db` (or `database.sqlite.file`) is not locked by another process.
 - MySQL: check `database.mysql.host`, `port`, `database`, `username`, `password`, and `ssl`. The database must already exist.
-- PostgreSQL: set `database.type: "postgresql"` and add a `database.postgresql` section with `host`, `port`, `database`, `username`, and `password`. The default config.yml does not include it.
+- PostgreSQL: set `database.type: "postgresql"` and check the `database.postgresql` section. Configs created before 1.3.1 do not have it; add `host`, `port`, `database`, `username`, and `password`.
 - `Database not initialized!` from an operation means initialization failed early; fix the connection and restart.
 - Schema versioning is tracked in the `schema_versions` table; migrations run automatically and are logged.
 
@@ -103,4 +103,4 @@ Channel keys accept an ID or a channel name depending on the module. If a module
 
 ## Chat filter issues
 
-`filter-words` accepts plain words and `regex:` entries. Players with `xdiscord.bypass.filter` are exempt. Messages blocked in Minecraft are not relayed.
+`filter-words` entries match whole words and common endings such as `-ing`, so `ass` does not block `glass`. Use `*` for part of a word (`word*`), or a `regex:` entry. Players with `xdiscord.bypass.filter` are exempt. Messages blocked in Minecraft are not relayed.

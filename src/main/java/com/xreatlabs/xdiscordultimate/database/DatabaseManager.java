@@ -15,26 +15,58 @@ public class DatabaseManager {
 
     private final XDiscordUltimate plugin;
     private HikariDataSource dataSource;
-    private final String type;
-    private static final int CURRENT_SCHEMA_VERSION = 1;
+    private final Dialect dialect;
+    private static final int CURRENT_SCHEMA_VERSION = 2;
+
+    private static final Set<String> COUNTER_COLUMNS = Set.of("joins", "messages_sent", "deaths", "playtime_minutes");
+
+    private enum Dialect {
+        SQLITE("SQLite", "INTEGER PRIMARY KEY AUTOINCREMENT"),
+        MYSQL("MySQL", "INTEGER PRIMARY KEY AUTO_INCREMENT"),
+        POSTGRESQL("PostgreSQL", "SERIAL PRIMARY KEY");
+
+        final String displayName;
+        final String idColumn;
+
+        Dialect(String displayName, String idColumn) {
+            this.displayName = displayName;
+            this.idColumn = idColumn;
+        }
+
+        static Dialect fromConfig(String type) {
+            switch (type == null ? "" : type.trim().toLowerCase(Locale.ROOT)) {
+                case "mysql":
+                case "mariadb":
+                    return MYSQL;
+                case "postgresql":
+                case "postgres":
+                    return POSTGRESQL;
+                default:
+                    return SQLITE;
+            }
+        }
+    }
     private static final String SCHEMA_VERSION_KEY = "schema_version";
 
     public DatabaseManager(XDiscordUltimate plugin) {
         this.plugin = plugin;
-        this.type = plugin.getConfig().getString("database.type", "sqlite");
+        String type = plugin.getConfig().getString("database.type", "sqlite");
+        this.dialect = Dialect.fromConfig(type);
+        if (dialect == Dialect.SQLITE && !"sqlite".equalsIgnoreCase(type)) {
+            plugin.getLogger().warning("Unknown database.type '" + type + "', using SQLite.");
+        }
     }
     
     public void initialize() throws SQLException {
         HikariConfig config = new HikariConfig();
         
-        switch (type.toLowerCase()) {
-            case "mysql":
+        switch (dialect) {
+            case MYSQL:
                 setupMySQL(config);
                 break;
-            case "postgresql":
+            case POSTGRESQL:
                 setupPostgreSQL(config);
                 break;
-            case "sqlite":
             default:
                 setupSQLite(config);
                 break;
@@ -53,16 +85,13 @@ public class DatabaseManager {
 
         dataSource = new HikariDataSource(config);
 
-        // Create schema version table first
-        createSchemaVersionTable();
+        try (Connection conn = getConnection()) {
+            createSchemaVersionTable(conn);
+            createTables(conn);
+            runMigrations(conn);
+        }
 
-        // Create tables
-        createTables();
-
-        // Run migrations if needed
-        runMigrations();
-
-        plugin.getLogger().info("Database initialized successfully using " + type);
+        plugin.getLogger().info("Database initialized successfully using " + dialect.displayName);
     }
     
     private void setupSQLite(HikariConfig config) {
@@ -78,8 +107,13 @@ public class DatabaseManager {
         config.setDriverClassName("org.sqlite.JDBC");
     }
     
+    private ConfigurationSection connectionSettings(String path) {
+        ConfigurationSection section = plugin.getConfig().getConfigurationSection(path);
+        return section != null ? section : new org.bukkit.configuration.MemoryConfiguration();
+    }
+
     private void setupMySQL(HikariConfig config) {
-        ConfigurationSection mysql = plugin.getConfig().getConfigurationSection("database.mysql");
+        ConfigurationSection mysql = connectionSettings("database.mysql");
         
         String host = mysql.getString("host", "localhost");
         int port = mysql.getInt("port", 3306);
@@ -87,9 +121,13 @@ public class DatabaseManager {
         String username = mysql.getString("username", "root");
         String password = mysql.getString("password", "");
         boolean ssl = mysql.getBoolean("ssl", false);
+        // MySQL 8 accounts need this to log in without SSL. Someone between the two servers could use it
+        // to read the password, so on other machines it has to be allowed on purpose.
+        boolean allowKeyRetrieval = !ssl && mysql.getBoolean("allow-public-key-retrieval", isLocalHost(host));
         
         config.setJdbcUrl("jdbc:mysql://" + host + ":" + port + "/" + database + 
-                         "?useSSL=" + ssl + "&autoReconnect=true");
+                         "?useSSL=" + ssl + "&autoReconnect=true" +
+                         "&allowPublicKeyRetrieval=" + allowKeyRetrieval);
         config.setUsername(username);
         config.setPassword(password);
         config.setDriverClassName("com.mysql.cj.jdbc.Driver");
@@ -101,8 +139,13 @@ public class DatabaseManager {
         config.addDataSourceProperty("useServerPrepStmts", "true");
     }
     
+    static boolean isLocalHost(String host) {
+        return host.equalsIgnoreCase("localhost") || host.startsWith("127.") || host.equals("::1") || host.equals("[::1]");
+    }
+
     private void setupPostgreSQL(HikariConfig config) {
-        ConfigurationSection postgres = plugin.getConfig().getConfigurationSection("database.postgresql");
+        // Configs from before 1.3.1 have no postgresql section
+        ConfigurationSection postgres = connectionSettings("database.postgresql");
 
         String host = postgres.getString("host", "localhost");
         int port = postgres.getInt("port", 5432);
@@ -116,185 +159,219 @@ public class DatabaseManager {
         config.setDriverClassName("org.postgresql.Driver");
     }
 
-    private void createSchemaVersionTable() throws SQLException {
-        try (Connection conn = getConnection();
-             Statement stmt = conn.createStatement()) {
-            String sql = "CREATE TABLE IF NOT EXISTS schema_versions (" +
+    private void createSchemaVersionTable(Connection conn) throws SQLException {
+        try (Statement stmt = conn.createStatement()) {
+            stmt.execute("CREATE TABLE IF NOT EXISTS schema_versions (" +
                 "version_key VARCHAR(64) PRIMARY KEY," +
                 "version_value INT NOT NULL DEFAULT 0," +
                 "applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP" +
-                ")";
-            stmt.execute(sql);
-
-            stmt.execute("INSERT OR IGNORE INTO schema_versions (version_key, version_value) " +
-                "VALUES ('" + SCHEMA_VERSION_KEY + "', 0)");
+                ")");
         }
     }
 
-    private int getSchemaVersion() {
-        try (Connection conn = getConnection();
-             Statement stmt = conn.createStatement();
+    /**
+     * Get the stored schema version, or -1 when none is stored yet.
+     */
+    private int getSchemaVersion(Connection conn) throws SQLException {
+        try (Statement stmt = conn.createStatement();
              ResultSet rs = stmt.executeQuery("SELECT version_value FROM schema_versions WHERE version_key = '" + SCHEMA_VERSION_KEY + "'")) {
-            if (rs.next()) {
-                return rs.getInt("version_value");
-            }
-        } catch (SQLException e) {
-            plugin.getLogger().log(Level.WARNING, "Failed to get schema version", e);
+            return rs.next() ? rs.getInt("version_value") : -1;
         }
-        return 0;
     }
 
-    private void updateSchemaVersion(int version) throws SQLException {
-        try (Connection conn = getConnection();
-             Statement stmt = conn.createStatement()) {
-            stmt.execute("UPDATE schema_versions SET version_value = " + version +
+    private void setSchemaVersion(Connection conn, int version) throws SQLException {
+        try (Statement stmt = conn.createStatement()) {
+            int updated = stmt.executeUpdate("UPDATE schema_versions SET version_value = " + version +
                 ", applied_at = CURRENT_TIMESTAMP WHERE version_key = '" + SCHEMA_VERSION_KEY + "'");
-            plugin.getLogger().info("Database schema updated to version " + version);
+            if (updated == 0) {
+                stmt.executeUpdate("INSERT INTO schema_versions (version_key, version_value) " +
+                    "VALUES ('" + SCHEMA_VERSION_KEY + "', " + version + ")");
+            }
         }
     }
 
-    private void runMigrations() throws SQLException {
-        int currentVersion = getSchemaVersion();
-
+    private void runMigrations(Connection conn) throws SQLException {
+        int currentVersion = getSchemaVersion(conn);
         if (currentVersion >= CURRENT_SCHEMA_VERSION) {
             plugin.getLogger().info("Database schema is up to date (version " + currentVersion + ")");
             return;
         }
 
-        plugin.getLogger().info("Running database migrations from version " + currentVersion + " to " + CURRENT_SCHEMA_VERSION);
-
-        for (int version = currentVersion + 1; version <= CURRENT_SCHEMA_VERSION; version++) {
-            runMigration(version);
+        if (currentVersion < 2) {
+            migrateToVersion2(conn);
         }
+        setSchemaVersion(conn, CURRENT_SCHEMA_VERSION);
+        plugin.getLogger().info("Database schema updated to version " + CURRENT_SCHEMA_VERSION);
     }
 
-    private void runMigration(int version) throws SQLException {
-        plugin.getLogger().info("Running migration to version " + version);
+    /**
+     * 1.3.1: columns the plugin always wrote to but never created, so moderation logs, reports
+     * and ticket messages could not be saved.
+     */
+    private void migrateToVersion2(Connection conn) throws SQLException {
+        addColumnIfMissing(conn, "moderation_logs", "target_uuid", "VARCHAR(36)");
+        addColumnIfMissing(conn, "ticket_messages", "message", "TEXT");
 
-        try (Connection conn = getConnection()) {
-            List<String> statements = getMigrationStatements(version);
-
-            if (statements.isEmpty()) {
-                updateSchemaVersion(version);
-                return;
-            }
-
-            for (String sql : statements) {
-                if (sql == null || sql.trim().isEmpty() || sql.trim().startsWith("--")) {
-                    continue;
-                }
-                try (Statement stmt = conn.createStatement()) {
-                    stmt.execute(sql);
-                }
-            }
-
-            updateSchemaVersion(version);
-        } catch (SQLException e) {
-            plugin.getLogger().log(Level.SEVERE, "Failed to run migration to version " + version, e);
-            throw e;
+        // SQLite neither limits text length nor enforces foreign keys here
+        if (dialect != Dialect.SQLITE) {
+            widenColumn(conn, "verified_users", "minecraft_name", "VARCHAR(64)", "");
+            widenColumn(conn, "verified_users", "discord_name", "VARCHAR(64)", "");
+            widenColumn(conn, "verification_codes", "code", "VARCHAR(64)", " NOT NULL");
+            widenColumn(conn, "verification_codes", "username", "VARCHAR(64)", "");
+            dropTicketPlayerKey(conn);
         }
-    }
 
-    private List<String> getMigrationStatements(int version) {
-        switch (version) {
-            case 1:
-                return Collections.emptyList();
-            default:
-                plugin.getLogger().warning("No migration defined for version " + version);
-                return Collections.emptyList();
-        }
-    }
-
-    private void createTables() throws SQLException {
-        try (Connection conn = getConnection()) {
-            // Verified users table
-            String verifiedUsers = "CREATE TABLE IF NOT EXISTS verified_users (" +
-                "minecraft_uuid VARCHAR(36) PRIMARY KEY," +
-                "discord_id VARCHAR(20) NOT NULL UNIQUE," +
-                "verified_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP," +
-                "minecraft_name VARCHAR(16)," +
-                "discord_name VARCHAR(32)" +
-                ")";
-            
-            // Verification codes table
-            String verificationCodes = "CREATE TABLE IF NOT EXISTS verification_codes (" +
-                "discord_id VARCHAR(20) PRIMARY KEY," +
-                "code VARCHAR(10) NOT NULL UNIQUE," +
-                "username VARCHAR(16)," +
-                "created_at BIGINT NOT NULL," +
-                "expires_at BIGINT NOT NULL" +
-                ")";
-            
-            // Support tickets table
-            String tickets = "CREATE TABLE IF NOT EXISTS tickets (" +
-                "id INTEGER PRIMARY KEY " + (type.equals("sqlite") ? "AUTOINCREMENT" : "AUTO_INCREMENT") + "," +
-                "minecraft_uuid VARCHAR(36) NOT NULL," +
-                "discord_channel_id VARCHAR(20)," +
-                "status VARCHAR(20) DEFAULT 'OPEN'," +
-                "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP," +
-                "closed_at TIMESTAMP NULL," +
-                "subject TEXT," +
-                "FOREIGN KEY (minecraft_uuid) REFERENCES verified_users(minecraft_uuid)" +
-                ")";
-            
-            String ticketMessages = "CREATE TABLE IF NOT EXISTS ticket_messages (" +
-                "id INTEGER PRIMARY KEY " + (type.equals("sqlite") ? "AUTOINCREMENT" : "AUTO_INCREMENT") + "," +
-                "ticket_id INTEGER NOT NULL," +
-                "sender_uuid VARCHAR(36)," +
-                "sender_type VARCHAR(10)," +
-                "sent_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP," +
-                "FOREIGN KEY (ticket_id) REFERENCES tickets(id)" +
-                ")";
-            
-            String moderationLogs = "CREATE TABLE IF NOT EXISTS moderation_logs (" +
-                "id INTEGER PRIMARY KEY " + (type.equals("sqlite") ? "AUTOINCREMENT" : "AUTO_INCREMENT") + "," +
-                "action_type VARCHAR(20) NOT NULL," +
-                "moderator_uuid VARCHAR(36)," +
-                "reason TEXT," +
-                "timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP," +
-                "expires_at TIMESTAMP NULL," +
-                "active BOOLEAN DEFAULT TRUE" +
-                ")";
-            
-            // Player statistics table
-            String playerStats = "CREATE TABLE IF NOT EXISTS player_stats (" +
-                "minecraft_uuid VARCHAR(36) PRIMARY KEY," +
-                "joins INTEGER DEFAULT 0," +
-                "messages_sent INTEGER DEFAULT 0," +
-                "deaths INTEGER DEFAULT 0," +
-                "playtime_minutes INTEGER DEFAULT 0," +
-                "last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP," +
-                "first_join TIMESTAMP DEFAULT CURRENT_TIMESTAMP" +
-                ")";
-            
-            // Discord activity rewards table
-            String activityRewards = "CREATE TABLE IF NOT EXISTS activity_rewards (" +
-                "id INTEGER PRIMARY KEY " + (type.equals("sqlite") ? "AUTOINCREMENT" : "AUTO_INCREMENT") + "," +
-                "discord_id VARCHAR(20) NOT NULL," +
-                "reward_type VARCHAR(50)," +
-                "reward_data TEXT," +
-                "claimed BOOLEAN DEFAULT FALSE," +
-                "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP," +
-                "claimed_at TIMESTAMP NULL" +
-                ")";
-            
+        if (dialect == Dialect.SQLITE) {
+            // Older versions summed up Unix times in this column, so those values mean nothing
             try (Statement stmt = conn.createStatement()) {
-                stmt.execute(verifiedUsers);
-                stmt.execute(verificationCodes);
-                stmt.execute(tickets);
-                stmt.execute(ticketMessages);
-                stmt.execute(moderationLogs);
-                stmt.execute(playerStats);
-                stmt.execute(activityRewards);
-
-                stmt.execute("CREATE INDEX IF NOT EXISTS idx_discord_id ON verified_users(discord_id)");
-                stmt.execute("CREATE INDEX IF NOT EXISTS idx_verification_code ON verification_codes(code)");
-                stmt.execute("CREATE INDEX IF NOT EXISTS idx_verification_expires ON verification_codes(expires_at)");
-                stmt.execute("CREATE INDEX IF NOT EXISTS idx_ticket_status ON tickets(status)");
-                stmt.execute("CREATE INDEX IF NOT EXISTS idx_mod_moderator ON moderation_logs(moderator_uuid)");
-                stmt.execute("CREATE INDEX IF NOT EXISTS idx_mod_active ON moderation_logs(active)");
+                stmt.executeUpdate("UPDATE player_stats SET last_seen = NULL WHERE typeof(last_seen) = 'integer'");
             }
         }
+    }
+
+    private void widenColumn(Connection conn, String table, String column, String type, String constraint) throws SQLException {
+        try (Statement stmt = conn.createStatement()) {
+            stmt.executeUpdate("ALTER TABLE " + table + (dialect == Dialect.MYSQL
+                ? " MODIFY " + column + " " + type + constraint
+                : " ALTER COLUMN " + column + " TYPE " + type));
+        }
+    }
+
+    /**
+     * 1.3.0 tied tickets to linked accounts, so players with tickets could not unlink or link again.
+     */
+    private void dropTicketPlayerKey(Connection conn) throws SQLException {
+        Set<String> keys = new HashSet<>();
+        try (ResultSet rs = conn.getMetaData().getImportedKeys(conn.getCatalog(), conn.getSchema(), "tickets")) {
+            while (rs.next()) {
+                if ("verified_users".equalsIgnoreCase(rs.getString("PKTABLE_NAME"))) keys.add(rs.getString("FK_NAME"));
+            }
+        }
+        try (Statement stmt = conn.createStatement()) {
+            for (String key : keys) {
+                stmt.executeUpdate("ALTER TABLE tickets DROP " + (dialect == Dialect.MYSQL ? "FOREIGN KEY " : "CONSTRAINT ") + key);
+            }
+        }
+    }
+
+    private void addColumnIfMissing(Connection conn, String table, String column, String definition) throws SQLException {
+        try (Statement stmt = conn.createStatement()) {
+            try (ResultSet rs = stmt.executeQuery("SELECT * FROM " + table + " WHERE 1 = 0")) {
+                ResultSetMetaData columns = rs.getMetaData();
+                for (int i = 1; i <= columns.getColumnCount(); i++) {
+                    if (columns.getColumnName(i).equalsIgnoreCase(column)) return;
+                }
+            }
+            stmt.executeUpdate("ALTER TABLE " + table + " ADD COLUMN " + column + " " + definition);
+            plugin.getLogger().info("Added missing database column " + table + "." + column);
+        }
+    }
+
+    private void createIndex(Connection conn, String name, String table, String column) throws SQLException {
+        String ifNotExists = "IF NOT EXISTS ";
+        if (dialect == Dialect.MYSQL) {
+            // MySQL has no IF NOT EXISTS for indexes
+            try (ResultSet rs = conn.getMetaData().getIndexInfo(conn.getCatalog(), null, table, false, false)) {
+                while (rs.next()) {
+                    if (name.equalsIgnoreCase(rs.getString("INDEX_NAME"))) return;
+                }
+            }
+            ifNotExists = "";
+        }
+        try (Statement stmt = conn.createStatement()) {
+            stmt.execute("CREATE INDEX " + ifNotExists + name + " ON " + table + "(" + column + ")");
+        }
+    }
+
+    private void createTables(Connection conn) throws SQLException {
+        // Verified users table
+        String verifiedUsers = "CREATE TABLE IF NOT EXISTS verified_users (" +
+            "minecraft_uuid VARCHAR(36) PRIMARY KEY," +
+            "discord_id VARCHAR(20) NOT NULL UNIQUE," +
+            "verified_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP," +
+            "minecraft_name VARCHAR(64)," +
+            "discord_name VARCHAR(64)" +
+            ")";
+        
+        // Verification codes table
+        String verificationCodes = "CREATE TABLE IF NOT EXISTS verification_codes (" +
+            "discord_id VARCHAR(20) PRIMARY KEY," +
+            "code VARCHAR(64) NOT NULL UNIQUE," +
+            "username VARCHAR(64)," +
+            "created_at BIGINT NOT NULL," +
+            "expires_at BIGINT NOT NULL" +
+            ")";
+        
+        // Support tickets table
+        String tickets = "CREATE TABLE IF NOT EXISTS tickets (" +
+            "id " + dialect.idColumn + "," +
+            "minecraft_uuid VARCHAR(36) NOT NULL," +
+            "discord_channel_id VARCHAR(20)," +
+            "status VARCHAR(20) DEFAULT 'OPEN'," +
+            "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP," +
+            "closed_at TIMESTAMP NULL," +
+            "subject TEXT" +
+            ")";
+        
+        String ticketMessages = "CREATE TABLE IF NOT EXISTS ticket_messages (" +
+            "id " + dialect.idColumn + "," +
+            "ticket_id INTEGER NOT NULL," +
+            "sender_uuid VARCHAR(36)," +
+            "sender_type VARCHAR(10)," +
+            "message TEXT," +
+            "sent_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP," +
+            "FOREIGN KEY (ticket_id) REFERENCES tickets(id)" +
+            ")";
+        
+        String moderationLogs = "CREATE TABLE IF NOT EXISTS moderation_logs (" +
+            "id " + dialect.idColumn + "," +
+            "action_type VARCHAR(20) NOT NULL," +
+            "target_uuid VARCHAR(36)," +
+            "moderator_uuid VARCHAR(36)," +
+            "reason TEXT," +
+            "timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP," +
+            "expires_at TIMESTAMP NULL," +
+            "active BOOLEAN DEFAULT TRUE" +
+            ")";
+        
+        // Player statistics table
+        String playerStats = "CREATE TABLE IF NOT EXISTS player_stats (" +
+            "minecraft_uuid VARCHAR(36) PRIMARY KEY," +
+            "joins INTEGER DEFAULT 0," +
+            "messages_sent INTEGER DEFAULT 0," +
+            "deaths INTEGER DEFAULT 0," +
+            "playtime_minutes INTEGER DEFAULT 0," +
+            "last_seen TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP," +
+            "first_join TIMESTAMP DEFAULT CURRENT_TIMESTAMP" +
+            ")";
+        
+        // Discord activity rewards table
+        String activityRewards = "CREATE TABLE IF NOT EXISTS activity_rewards (" +
+            "id " + dialect.idColumn + "," +
+            "discord_id VARCHAR(20) NOT NULL," +
+            "reward_type VARCHAR(50)," +
+            "reward_data TEXT," +
+            "claimed BOOLEAN DEFAULT FALSE," +
+            "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP," +
+            "claimed_at TIMESTAMP NULL" +
+            ")";
+        
+        try (Statement stmt = conn.createStatement()) {
+            stmt.execute(verifiedUsers);
+            stmt.execute(verificationCodes);
+            stmt.execute(tickets);
+            stmt.execute(ticketMessages);
+            stmt.execute(moderationLogs);
+            stmt.execute(playerStats);
+            stmt.execute(activityRewards);
+        }
+
+        createIndex(conn, "idx_discord_id", "verified_users", "discord_id");
+        createIndex(conn, "idx_verification_code", "verification_codes", "code");
+        createIndex(conn, "idx_verification_expires", "verification_codes", "expires_at");
+        createIndex(conn, "idx_ticket_status", "tickets", "status");
+        createIndex(conn, "idx_mod_moderator", "moderation_logs", "moderator_uuid");
+        createIndex(conn, "idx_mod_active", "moderation_logs", "active");
     }
 
     public Connection getConnection() throws SQLException {
@@ -318,35 +395,33 @@ public class DatabaseManager {
     public CompletableFuture<Boolean> linkAccount(UUID minecraftUuid, String discordId,
                                                   String minecraftName, String discordName) {
         return executeAsync(() -> {
-            String sql;
-            
-            switch (type.toLowerCase()) {
-                case "sqlite":
-                    sql = "INSERT OR REPLACE INTO verified_users (minecraft_uuid, discord_id, minecraft_name, discord_name) " +
-                         "VALUES (?, ?, ?, ?)";
-                    break;
-                case "mysql":
-                    sql = "INSERT INTO verified_users (minecraft_uuid, discord_id, minecraft_name, discord_name) " +
-                         "VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE " +
-                         "discord_id = VALUES(discord_id), discord_name = VALUES(discord_name), verified_at = CURRENT_TIMESTAMP";
-                    break;
-                case "postgresql":
-                default:
-                    sql = "INSERT INTO verified_users (minecraft_uuid, discord_id, minecraft_name, discord_name) " +
-                         "VALUES (?, ?, ?, ?) ON CONFLICT(minecraft_uuid) DO UPDATE SET " +
-                         "discord_id = EXCLUDED.discord_id, discord_name = EXCLUDED.discord_name, verified_at = CURRENT_TIMESTAMP";
-                    break;
-            }
-            
-            try (Connection conn = getConnection();
-                 PreparedStatement stmt = conn.prepareStatement(sql)) {
-                
-                stmt.setString(1, minecraftUuid.toString());
-                stmt.setString(2, discordId);
-                stmt.setString(3, minecraftName);
-                stmt.setString(4, discordName);
-                
-                return stmt.executeUpdate() > 0;
+            // Either account may already be linked to someone else, so remove both old links first
+            try (Connection conn = getConnection()) {
+                conn.setAutoCommit(false);
+                try (PreparedStatement delete = conn.prepareStatement(
+                         "DELETE FROM verified_users WHERE minecraft_uuid = ? OR discord_id = ?");
+                     PreparedStatement insert = conn.prepareStatement(
+                         "INSERT INTO verified_users (minecraft_uuid, discord_id, minecraft_name, discord_name) " +
+                         "VALUES (?, ?, ?, ?)")) {
+
+                    delete.setString(1, minecraftUuid.toString());
+                    delete.setString(2, discordId);
+                    delete.executeUpdate();
+
+                    insert.setString(1, minecraftUuid.toString());
+                    insert.setString(2, discordId);
+                    insert.setString(3, minecraftName);
+                    insert.setString(4, discordName);
+                    boolean linked = insert.executeUpdate() > 0;
+
+                    conn.commit();
+                    return linked;
+                } catch (SQLException e) {
+                    conn.rollback();
+                    throw e;
+                } finally {
+                    conn.setAutoCommit(true);
+                }
             }
         });
     }
@@ -578,40 +653,40 @@ public class DatabaseManager {
     }
     
     /**
-     * Update player statistics
+     * Add to one of the player's counters (joins, messages_sent, deaths, playtime_minutes)
      */
     public CompletableFuture<Void> updatePlayerStats(UUID playerUuid, String statType, int increment) {
+        if (!COUNTER_COLUMNS.contains(statType)) {
+            throw new IllegalArgumentException("Unknown player counter: " + statType);
+        }
         return executeAsync(() -> {
-            String sql;
-            
-            switch (type.toLowerCase()) {
-                case "sqlite":
-                    sql = "INSERT OR REPLACE INTO player_stats (minecraft_uuid, " + statType + ") " +
-                         "VALUES (?, COALESCE((SELECT " + statType + " FROM player_stats WHERE minecraft_uuid = ?), 0) + ?)";
-                    break;
-                case "mysql":
-                    sql = "INSERT INTO player_stats (minecraft_uuid, " + statType + ") VALUES (?, ?) " +
-                         "ON DUPLICATE KEY UPDATE " + statType + " = " + statType + " + VALUES(" + statType + ")";
-                    break;
-                case "postgresql":
-                default:
-                    sql = "INSERT INTO player_stats (minecraft_uuid, " + statType + ") VALUES (?, ?) " +
-                         "ON CONFLICT(minecraft_uuid) DO UPDATE SET " + statType + " = player_stats." + statType + " + EXCLUDED." + statType;
-                    break;
-            }
-            
+            String sql = "INSERT INTO player_stats (minecraft_uuid, " + statType + ") VALUES (?, ?) " +
+                (dialect == Dialect.MYSQL
+                    ? "ON DUPLICATE KEY UPDATE " + statType + " = " + statType + " + VALUES(" + statType + ")"
+                    : "ON CONFLICT(minecraft_uuid) DO UPDATE SET " + statType + " = player_stats." + statType + " + excluded." + statType);
+
             try (Connection conn = getConnection();
                  PreparedStatement stmt = conn.prepareStatement(sql)) {
-                
                 stmt.setString(1, playerUuid.toString());
-                
-                if (type.equalsIgnoreCase("sqlite")) {
-                    stmt.setString(2, playerUuid.toString());
-                    stmt.setInt(3, increment);
-                } else {
-                    stmt.setInt(2, increment);
-                }
-                
+                stmt.setInt(2, increment);
+                stmt.executeUpdate();
+            }
+            return null;
+        });
+    }
+
+    /**
+     * Set the time a player was last online to now
+     */
+    public CompletableFuture<Void> updateLastSeen(UUID playerUuid) {
+        return executeAsync(() -> {
+            String sql = "INSERT INTO player_stats (minecraft_uuid, last_seen) VALUES (?, CURRENT_TIMESTAMP) " +
+                (dialect == Dialect.MYSQL ? "ON DUPLICATE KEY UPDATE" : "ON CONFLICT(minecraft_uuid) DO UPDATE SET") +
+                " last_seen = CURRENT_TIMESTAMP";
+
+            try (Connection conn = getConnection();
+                 PreparedStatement stmt = conn.prepareStatement(sql)) {
+                stmt.setString(1, playerUuid.toString());
                 stmt.executeUpdate();
             }
             return null;
@@ -852,13 +927,20 @@ public class DatabaseManager {
      */
     public CompletableFuture<Boolean> hasRecentReport(UUID reporterUuid, int cooldownMinutes) {
         return executeAsync(() -> {
-            String sql = "SELECT 1 FROM moderation_logs WHERE moderator_uuid = ? AND action_type = 'REPORT' " +
-                        "AND timestamp > datetime('now', '-" + cooldownMinutes + " minutes')";
-            
-            if (!type.equals("sqlite")) {
-                sql = "SELECT 1 FROM moderation_logs WHERE moderator_uuid = ? AND action_type = 'REPORT' " +
-                     "AND timestamp > NOW() - INTERVAL " + cooldownMinutes + " MINUTE";
+            String since;
+            switch (dialect) {
+                case MYSQL:
+                    since = "NOW() - INTERVAL " + cooldownMinutes + " MINUTE";
+                    break;
+                case POSTGRESQL:
+                    since = "NOW() - INTERVAL '" + cooldownMinutes + " minutes'";
+                    break;
+                default:
+                    since = "datetime('now', '-" + cooldownMinutes + " minutes')";
+                    break;
             }
+            String sql = "SELECT 1 FROM moderation_logs WHERE moderator_uuid = ? AND action_type = 'REPORT' " +
+                "AND timestamp > " + since;
             
             try (Connection conn = getConnection();
                  PreparedStatement stmt = conn.prepareStatement(sql)) {
@@ -891,23 +973,12 @@ public class DatabaseManager {
      * Store verification code for Discord user
      */
     public void storeVerificationCode(String discordId, String code, String username, int expiryMinutes) {
-        String sql;
-        switch (type.toLowerCase()) {
-            case "mysql":
-                sql = "INSERT INTO verification_codes (discord_id, code, username, created_at, expires_at) " +
-                      "VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE " +
-                      "code = VALUES(code), username = VALUES(username), created_at = VALUES(created_at), expires_at = VALUES(expires_at)";
-                break;
-            case "postgresql":
-                sql = "INSERT INTO verification_codes (discord_id, code, username, created_at, expires_at) " +
-                      "VALUES (?, ?, ?, ?, ?) ON CONFLICT(discord_id) DO UPDATE SET " +
-                      "code = EXCLUDED.code, username = EXCLUDED.username, created_at = EXCLUDED.created_at, expires_at = EXCLUDED.expires_at";
-                break;
-            case "sqlite":
-            default:
-                sql = "INSERT OR REPLACE INTO verification_codes (discord_id, code, username, created_at, expires_at) VALUES (?, ?, ?, ?, ?)";
-                break;
-        }
+        String sql = "INSERT INTO verification_codes (discord_id, code, username, created_at, expires_at) VALUES (?, ?, ?, ?, ?) " +
+            (dialect == Dialect.MYSQL
+                ? "ON DUPLICATE KEY UPDATE code = VALUES(code), username = VALUES(username), " +
+                  "created_at = VALUES(created_at), expires_at = VALUES(expires_at)"
+                : "ON CONFLICT(discord_id) DO UPDATE SET code = excluded.code, username = excluded.username, " +
+                  "created_at = excluded.created_at, expires_at = excluded.expires_at");
         
         try (Connection conn = getConnection();
              PreparedStatement stmt = conn.prepareStatement(sql)) {

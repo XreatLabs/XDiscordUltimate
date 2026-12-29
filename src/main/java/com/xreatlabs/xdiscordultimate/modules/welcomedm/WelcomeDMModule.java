@@ -1,6 +1,8 @@
 package com.xreatlabs.xdiscordultimate.modules.welcomedm;
 
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
+import com.xreatlabs.xdiscordultimate.events.PlayerVerifiedEvent;
+import com.xreatlabs.xdiscordultimate.events.XDiscordEventBus;
 import com.xreatlabs.xdiscordultimate.modules.Module;
 import com.xreatlabs.xdiscordultimate.modules.DependsOn;
 import com.xreatlabs.xdiscordultimate.utils.ColorUtils;
@@ -14,7 +16,6 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 
 import java.time.Instant;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -38,11 +39,16 @@ public class WelcomeDMModule extends Module implements Listener {
     private String embedThumbnail;
     private String embedImage;
     private List<String> embedFields;
-    private Set<UUID> sentPlayers;
+    private final Set<UUID> sentPlayers;
+    /** Players whose DM is being sent, so linking right after joining does not send it twice. */
+    private final Set<UUID> sending = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** Players who left before their link was saved. They get the DM when they join again. */
+    private final Set<UUID> linkedOffline = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final VerifiedListener verifiedListener = new VerifiedListener();
 
     public WelcomeDMModule(XDiscordUltimate plugin) {
         super(plugin);
-        this.sentPlayers = new HashSet<>();
+        this.sentPlayers = java.util.concurrent.ConcurrentHashMap.newKeySet();
     }
 
     @Override
@@ -59,6 +65,7 @@ public class WelcomeDMModule extends Module implements Listener {
     protected void onEnable() {
         loadConfig();
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        XDiscordEventBus.register(verifiedListener);
         info("Welcome DM module enabled (first-join-only=" + sendToFirstJoinOnly
             + ", verified-only=" + sendToVerifiedOnly
             + ", send-to-all=" + sendToAllPlayers + ")");
@@ -66,7 +73,9 @@ public class WelcomeDMModule extends Module implements Listener {
 
     @Override
     protected void onDisable() {
+        XDiscordEventBus.unregister(verifiedListener);
         sentPlayers.clear();
+        sending.clear();
     }
 
     private void loadConfig() {
@@ -119,9 +128,58 @@ public class WelcomeDMModule extends Module implements Listener {
         }
     }
 
+    /**
+     * New players are not linked yet when they first join, so the DM is sent when they link.
+     */
+    private final class VerifiedListener {
+        @SuppressWarnings("unused") // called by XDiscordEventBus
+        public void onPlayerVerified(PlayerVerifiedEvent event) {
+            Player player = plugin.getServer().getPlayer(event.getPlayerUuid());
+            if (player == null) {
+                linkedOffline.add(event.getPlayerUuid());
+                return;
+            }
+            if (sendToFirstJoinOnly && !sendToAllPlayers && wasWelcomed(player)) {
+                return;
+            }
+            attemptSend(player, false);
+        }
+    }
+
+    /**
+     * Whether a player already got the DM, so unlinking and linking again does not send a second one.
+     */
+    private boolean wasWelcomed(Player player) {
+        return player.getPersistentDataContainer().has(welcomedKey(), org.bukkit.persistence.PersistentDataType.BYTE);
+    }
+
+    private void markWelcomed(Player player) {
+        player.getPersistentDataContainer().set(welcomedKey(), org.bukkit.persistence.PersistentDataType.BYTE, (byte) 1);
+    }
+
+    private org.bukkit.NamespacedKey welcomedKey() {
+        return new org.bukkit.NamespacedKey(plugin, "welcome_dm_sent");
+    }
+
+    /**
+     * Discord accepted the DM.
+     */
+    private void onDelivered(Player player) {
+        sentPlayers.add(player.getUniqueId());
+        sending.remove(player.getUniqueId());
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            // A player who already left is marked on the next join instead
+            if (player.isOnline()) markWelcomed(player);
+        });
+    }
+
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
+        boolean linkedWhileOffline = linkedOffline.remove(player.getUniqueId());
+        if (sentPlayers.contains(player.getUniqueId())) {
+            markWelcomed(player);
+        }
 
         if (sendToAllPlayers) {
             info("Send-to-all-players is enabled - attempting welcome DM for " + player.getName()
@@ -130,7 +188,7 @@ public class WelcomeDMModule extends Module implements Listener {
             return;
         }
 
-        if (sendToFirstJoinOnly && player.hasPlayedBefore()) {
+        if (sendToFirstJoinOnly && (wasWelcomed(player) || (player.hasPlayedBefore() && !linkedWhileOffline))) {
             info("Skipping welcome DM for " + player.getName() + " - first-join-only is enabled and player has played before");
             return;
         }
@@ -151,9 +209,14 @@ public class WelcomeDMModule extends Module implements Listener {
             return;
         }
 
+        if (!sending.add(player.getUniqueId())) {
+            return;
+        }
+
         plugin.getDatabaseManager().getDiscordId(player.getUniqueId())
             .thenAccept(discordId -> {
                 if (discordId == null || discordId.isEmpty()) {
+                    sending.remove(player.getUniqueId());
                     if (sendToVerifiedOnly) {
                         info("Skipping welcome DM for " + player.getName()
                             + " - player is not linked to Discord (verified-only=true)");
@@ -166,6 +229,7 @@ public class WelcomeDMModule extends Module implements Listener {
                 sendWelcomeDM(player, discordId, force);
             })
             .exceptionally(t -> {
+                sending.remove(player.getUniqueId());
                 warning("Failed to look up Discord ID for " + player.getName() + ": " + t.getMessage());
                 return null;
             });
@@ -175,15 +239,16 @@ public class WelcomeDMModule extends Module implements Listener {
         plugin.getDiscordManager().getJDA().retrieveUserById(discordId).queue(
             user -> {
                 if (user == null) {
+                    sending.remove(player.getUniqueId());
                     warning("Could not find Discord user with ID: " + discordId
                         + " (player: " + player.getName() + ")");
                     return;
                 }
 
                 sendDMToUser(user, player, force);
-                sentPlayers.add(player.getUniqueId());
             },
             error -> {
+                sending.remove(player.getUniqueId());
                 warning("Failed to retrieve Discord user " + discordId
                     + " for player " + player.getName() + ": " + error.getMessage());
             }
@@ -196,6 +261,7 @@ public class WelcomeDMModule extends Module implements Listener {
                 if (useEmbed) {
                     channel.sendMessageEmbeds(buildEmbed(player, user).build()).queue(
                         success -> {
+                            onDelivered(player);
                             info("Sent welcome DM to " + player.getName() + " (Discord: " + user.getName() + ")");
                             plugin.getServer().getScheduler().runTask(plugin, () -> {
                                 if (player.isOnline()) {
@@ -205,6 +271,7 @@ public class WelcomeDMModule extends Module implements Listener {
                             });
                         },
                         error -> {
+                            sending.remove(player.getUniqueId());
                             String msg = error.getMessage();
                             if (msg != null && msg.contains("Cannot send messages to this user")) {
                                 info("Cannot DM " + user.getName() + " (player: " + player.getName()
@@ -218,13 +285,20 @@ public class WelcomeDMModule extends Module implements Listener {
                 } else {
                     String message = replacePlaceholders(plainMessage, player, user);
                     channel.sendMessage(message).queue(
-                        success -> info("Sent welcome DM (plain) to " + player.getName()
-                            + " (Discord: " + user.getName() + ")"),
-                        error -> warning("Failed to send welcome DM: " + error.getMessage())
+                        success -> {
+                            onDelivered(player);
+                            info("Sent welcome DM (plain) to " + player.getName()
+                                + " (Discord: " + user.getName() + ")");
+                        },
+                        error -> {
+                            sending.remove(player.getUniqueId());
+                            warning("Failed to send welcome DM: " + error.getMessage());
+                        }
                     );
                 }
             },
             error -> {
+                sending.remove(player.getUniqueId());
                 warning("Failed to open DM channel with " + user.getName()
                     + " (player: " + player.getName() + "): " + error.getMessage());
             }

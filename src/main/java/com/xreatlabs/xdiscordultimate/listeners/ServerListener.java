@@ -1,5 +1,6 @@
 package com.xreatlabs.xdiscordultimate.listeners;
 
+import com.xreatlabs.xdiscordultimate.utils.CommandLogFilter;
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -17,12 +18,12 @@ public class ServerListener implements Listener {
         this.plugin = plugin;
     }
     
-    @EventHandler(priority = EventPriority.MONITOR)
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onServerCommand(ServerCommandEvent event) {
         String command = event.getCommand();
 
         if (plugin.getConfigManager().isDebugEnabled()) {
-            plugin.getLogger().info("Console command executed: " + command);
+            plugin.getLogger().info("Console command executed: " + CommandLogFilter.redact(command));
         }
 
         if (command.toLowerCase().startsWith("stop") ||

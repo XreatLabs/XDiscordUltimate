@@ -2,6 +2,8 @@ package com.xreatlabs.xdiscordultimate.modules.botconsole;
 
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
 import com.xreatlabs.xdiscordultimate.modules.Module;
+import com.xreatlabs.xdiscordultimate.utils.CommandLogFilter;
+import com.xreatlabs.xdiscordultimate.utils.ConsoleCommandRunner;
 import com.xreatlabs.xdiscordultimate.utils.EmbedUtils;
 import net.dv8tion.jda.api.EmbedBuilder;
 import net.dv8tion.jda.api.Permission;
@@ -26,7 +28,6 @@ import org.apache.logging.log4j.core.layout.PatternLayout;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 
-import java.io.*;
 import java.time.Instant;
 import java.util.*;
 import java.util.List;
@@ -34,7 +35,6 @@ import java.util.concurrent.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import com.xreatlabs.xdiscordultimate.utils.SchedulerCompat;
 
 public class BotConsoleModule extends Module {
     
@@ -46,7 +46,7 @@ public class BotConsoleModule extends Module {
     private int maxLogLines;
     
     // Console output management
-    private final BlockingQueue<String> consoleQueue = new LinkedBlockingQueue<>();
+    private final BlockingQueue<String> consoleQueue = new LinkedBlockingQueue<>(500);
     private final List<String> consoleHistory = new CopyOnWriteArrayList<>();
     private ScheduledExecutorService consoleExecutor;
     
@@ -96,7 +96,7 @@ public class BotConsoleModule extends Module {
     @Override
     protected void onDisable() {
         // Unregister Discord listener
-        if (consoleListener != null && plugin.getDiscordManager() != null && plugin.getDiscordManager().isReady()) {
+        if (consoleListener != null && plugin.getDiscordManager() != null && plugin.getDiscordManager().getJDA() != null) {
             plugin.getDiscordManager().getJDA().removeEventListener(consoleListener);
         }
         
@@ -447,7 +447,8 @@ public class BotConsoleModule extends Module {
         @Override
         public void onMessageReceived(MessageReceivedEvent event) {
             if (event.getAuthor().isBot()) return;
-            if (!event.getChannel().getName().equalsIgnoreCase(consoleChannelName)) return;
+            TextChannel consoleChannel = getConsoleChannel();
+            if (consoleChannel == null || !event.getChannel().getId().equals(consoleChannel.getId())) return;
             if (!enableConsoleInput) return;
             
             // Check permissions - Discord user must be in adminIDs list
@@ -594,61 +595,14 @@ public class BotConsoleModule extends Module {
             final String finalCommand = command;
             final String userId = event.getUser().getId();
             
-            // Execute the command on the main thread
-            SchedulerCompat.runTask(plugin, () -> {
-                try {
-                    // Capture console output
-                    ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                    PrintStream ps = new PrintStream(baos);
-                    PrintStream oldOut = System.out;
-                    PrintStream oldErr = System.err;
-                    System.setOut(ps);
-                    System.setErr(ps);
-                    
-                    // Execute the command
-                    boolean success = Bukkit.dispatchCommand(Bukkit.getConsoleSender(), finalCommand);
-                    
-                    // Restore original System.out and System.err
-                    System.out.flush();
-                    System.err.flush();
-                    System.setOut(oldOut);
-                    System.setErr(oldErr);
-                    
-                    // Get the captured output
-                    String output = baos.toString().trim();
-                    
-                    // Prepare response
-                    String response;
-                    if (output.isEmpty()) {
-                        response = "✅ Done (no output)";
-                    } else {
-                        response = "✅ Done:\n```\n" +
-                                  (output.length() > 1800 ? output.substring(0, 1800) + "..." : output) +
-                                  "\n```";
-                    }
-                    
-                    // Send response
-                    event.getHook().editOriginal(response).queue();
-                    
-                    // Add to session if active
-                    ConsoleSession session = activeSessions.get(userId);
-                    if (session != null) {
-                        session.addCommand(finalCommand);
-                    }
-                    
-                    // Log successful execution
-                    plugin.getLogger().info("Console command executed by " + event.getUser().getName() +
-                                          " (" + userId + "): " + finalCommand + " - Success: " + success);
-                    
-                } catch (Exception e) {
-                    // Handle execution errors
-                    String errorResponse = "❌ **Error executing command:**\n```\n" +
-                                         e.getMessage() + "\n```";
-                    event.getHook().editOriginal(errorResponse).queue();
-                    
-                    // Log the error
-                    error("Error executing console command '" + finalCommand + "' by " + event.getUser().getName(), e);
-                }
+            ConsoleSession session = activeSessions.get(userId);
+            if (session != null) {
+                session.addCommand(finalCommand);
+            }
+
+            ConsoleCommandRunner.run(plugin, finalCommand, result -> {
+                event.getHook().editOriginal(result.toDiscordMessage()).queue();
+                logCommandResult(event.getUser(), finalCommand, result);
             });
         }
         
@@ -859,39 +813,26 @@ public class BotConsoleModule extends Module {
             session.addCommand(command);
         }
 
-        // Execute command
-        SchedulerCompat.runTask(plugin, () -> {
-            try {
-                // Capture output
-                ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                PrintStream ps = new PrintStream(baos);
-                PrintStream old = System.out;
-                System.setOut(ps);
-
-                // Execute
-                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
-
-                // Restore original output
-                System.out.flush();
-                System.setOut(old);
-
-                // Send reaction
+        ConsoleCommandRunner.run(plugin, command, result -> {
+            if (result.succeeded()) {
                 event.getMessage().addReaction(net.dv8tion.jda.api.entities.emoji.Emoji.fromUnicode("✅")).queue();
-
-                // Send output
-                String output = baos.toString();
-                if (!output.isEmpty()) {
-                    event.getMessage().reply("```\n" + output + "\n```").queue();
-                }
-
-                // Log the command
-                info("Console command executed by " + event.getAuthor().getName() + ": " + command);
-
-            } catch (Exception e) {
-                event.getMessage().reply("❌ Error executing command: " + e.getMessage()).queue();
-                error("Error executing console command", e);
             }
+            if (!result.succeeded() || !result.output.isEmpty()) {
+                event.getMessage().reply(result.toDiscordMessage()).queue();
+            }
+            logCommandResult(event.getAuthor(), command, result);
         });
+    }
+
+    private void logCommandResult(net.dv8tion.jda.api.entities.User user, String command,
+                                  ConsoleCommandRunner.Result result) {
+        // This line is streamed to Discord like any other console line
+        command = CommandLogFilter.redact(command);
+        if (result.error != null) {
+            error("Error executing console command '" + command + "' by " + user.getName(), result.error);
+        } else {
+            info("Console command executed by " + user.getName() + " (" + user.getId() + "): " + command);
+        }
     }
 
     private void executeConsoleCommandSlash(SlashCommandInteractionEvent event, String command) {
@@ -902,58 +843,35 @@ public class BotConsoleModule extends Module {
             session.addCommand(command);
         }
 
-        // Execute command
-        SchedulerCompat.runTask(plugin, () -> {
-            try {
-                // Capture output
-                ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                PrintStream ps = new PrintStream(baos);
-                PrintStream old = System.out;
-                System.setOut(ps);
-
-                // Execute
-                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
-
-                // Restore original output
-                System.out.flush();
-                System.setOut(old);
-
-                // Send response
-                String output = baos.toString();
-                if (output.isEmpty()) {
-                    event.getHook().editOriginal("✅ Done").queue();
-                } else {
-                    event.getHook().editOriginal("✅ Done\n```\n" + output + "\n```").queue();
-                }
-
-                // Log the command
-                info("Console command executed by " + event.getUser().getName() + ": " + command);
-
-            } catch (Exception e) {
-                event.getHook().editOriginal("❌ Error executing command: " + e.getMessage()).queue();
-                error("Error executing console command", e);
-            }
+        ConsoleCommandRunner.run(plugin, command, result -> {
+            event.getHook().editOriginal(result.toDiscordMessage()).queue();
+            logCommandResult(event.getUser(), command, result);
         });
     }
     
+    /**
+     * Newest console lines that fit in one Discord message.
+     */
+    private String buildRecentLogs() {
+        List<String> snapshot = new ArrayList<>(consoleHistory);
+        String header = "**Recent Console Logs:**\n```ansi\n";
+        StringBuilder logs = new StringBuilder();
+        for (int i = snapshot.size() - 1; i >= 0 && i >= snapshot.size() - 20; i--) {
+            String line = convertToAnsi(snapshot.get(i)).replace("```", "'''");
+            if (line.length() > 500) line = line.substring(0, 500) + "...";
+            if (header.length() + logs.length() + line.length() + 4 > 2000) break;
+            logs.insert(0, line + "\n");
+        }
+        return header + logs + "```";
+    }
+
     private void sendRecentLogs(MessageReceivedEvent event) {
         if (consoleHistory.isEmpty()) {
             event.getMessage().reply("No recent logs available.").queue();
             return;
         }
         
-        List<String> recent = consoleHistory.subList(
-            Math.max(0, consoleHistory.size() - 20),
-            consoleHistory.size()
-        );
-        
-        StringBuilder logs = new StringBuilder("**Recent Console Logs:**\n```ansi\n");
-        for (String line : recent) {
-            logs.append(convertToAnsi(line)).append("\n");
-        }
-        logs.append("```");
-        
-        event.getMessage().reply(logs.toString()).queue();
+        event.getMessage().reply(buildRecentLogs()).queue();
     }
     
     private void sendRecentLogsSlash(SlashCommandInteractionEvent event) {
@@ -962,18 +880,7 @@ public class BotConsoleModule extends Module {
             return;
         }
         
-        List<String> recent = consoleHistory.subList(
-            Math.max(0, consoleHistory.size() - 20),
-            consoleHistory.size()
-        );
-        
-        StringBuilder logs = new StringBuilder("**Recent Console Logs:**\n```ansi\n");
-        for (String line : recent) {
-            logs.append(convertToAnsi(line)).append("\n");
-        }
-        logs.append("```");
-        
-        event.reply(logs.toString()).queue();
+        event.reply(buildRecentLogs()).queue();
     }
     
     private void sendTpsInfo(MessageReceivedEvent event) {
@@ -1195,16 +1102,19 @@ public class BotConsoleModule extends Module {
         }
     }
     
+    /**
+     * Whether this module already streams the console to the given channel.
+     */
+    public boolean streamsTo(TextChannel channel) {
+        return isEnabled() && enableLogStreaming && channel.equals(getConsoleChannel());
+    }
+
     private TextChannel getConsoleChannel() {
         if (plugin.getDiscordManager() == null || !plugin.getDiscordManager().isReady()) {
             return null;
         }
         
-        return plugin.getDiscordManager().getMainGuild()
-            .getTextChannelsByName(consoleChannelName, true)
-            .stream()
-            .findFirst()
-            .orElse(null);
+        return plugin.getDiscordManager().findTextChannel(consoleChannelName);
     }
     
     private double getTPS() {
@@ -1318,10 +1228,12 @@ public class BotConsoleModule extends Module {
             Level level = event.getLevel();
             
             // Format message with level
-            String formatted = String.format("[%s] %s", level.name(), message);
+            String formatted = "[" + level.name() + "] " + CommandLogFilter.redactConsoleLine(message);
             
-            // Add to queue
-            consoleQueue.offer(formatted);
+            // Add to queue, dropping the oldest line when Discord cannot keep up
+            while (!consoleQueue.offer(formatted)) {
+                consoleQueue.poll();
+            }
             
             // Add to history
             consoleHistory.add(formatted);

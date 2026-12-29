@@ -1,11 +1,14 @@
 # XDiscordUltimate Configuration
-# Version: 1.1.0 | Supports: Minecraft 1.16.5 - 26.x
+# Version: 1.3.1 | Supports: Minecraft 1.16.5 - 26.x
 # Docs: https://github.com/xreatlabs/xdiscordultimate/wiki
 #
 # Discord IDs: Enable Developer Mode in Discord Settings (User Settings > Advanced > Developer Mode), then right-click any channel/role/user and select "Copy ID"
 
-adminIDs:
-  - "917098673127694428"
+# Discord user IDs with full access to the server console through Discord.
+# Only add people you trust completely. Example:
+#   adminIDs:
+#     - "123456789012345678"
+adminIDs: []
 
 general:
   debug: false
@@ -48,11 +51,13 @@ features:
 
   server-logging:
     enabled: true
+    # Leave empty to use discord.channels.logs. If neither is set, commands are not sent to Discord.
     logs-channel-id: ""
     log-server-events: true
     log-join-leave: true
     log-deaths: true
     log-advancements: true
+    # Login and private message commands (/login, /register, /msg, ...) are never logged
     log-commands: true
     ignored-commands:
       - "afk"
@@ -283,9 +288,12 @@ features:
     # Role ID (preferred) or role name applied for permanent mutes
     muted-role: "Muted"
     log-channel: "mod-logs"
+    # Chat filter and spam check. Players with xdiscord.bypass.filter are not checked.
     auto-moderate: true
     report-cooldown-minutes: 5
     require-verification-for-reports: true
+    # Whole words and common endings: "ass" also blocks "asses" but not "glass". Use * to match
+    # any part of a word, e.g. "bast*" blocks "bastard". "regex:" entries match anywhere in the message.
     filter-words:
       - "fuck"
       - "shit"
@@ -305,7 +313,6 @@ features:
       - "nigger"
       - "retard"
       - "idiot"
-      - "regex:\\b(s+\\$*\\{1,}x+)\\b"
       - "regex:\\b(s+h+i+t+)\\b"
       - "regex:\\b(f+u+c+k+)\\b"
 
@@ -583,6 +590,8 @@ discord:
   text-command-prefix: "!"
   channels:
     welcome: ""
+    # Linked in the welcome message when set
+    rules: ""
     logs: ""
     chat: ""
     console: ""
@@ -601,6 +610,12 @@ database:
     username: "root"
     password: "password"
     ssl: false
+  postgresql:
+    host: "localhost"
+    port: 5432
+    database: "xdiscord"
+    username: "postgres"
+    password: "password"
 
 messages:
   # Global embed color used by /embed and as the default accent ("" = built-in palette)

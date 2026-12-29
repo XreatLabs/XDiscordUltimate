@@ -9,7 +9,7 @@ Keys under `features.server-logging`:
 | Key | Default | Description |
 | --- | --- | --- |
 | `enabled` | `true` | Enables the module. |
-| `logs-channel-id` | `""` | Channel ID or name for event embeds. Falls back to `discord.channels.logs`. |
+| `logs-channel-id` | `""` | Channel ID or name for event embeds. Falls back to `discord.channels.logs`. If neither is set, player commands and advancements are not sent to Discord. |
 | `log-server-events` | `true` | Gates server event embeds such as startup and shutdown. |
 | `log-commands` | `true` | Logs console commands and player command usage. |
 | `log-advancements` | `true` | Posts significant advancements to the logs channel. |
@@ -21,7 +21,7 @@ Keys under `features.server-logging`:
 
 - Server Started and Server Stopping embeds when the plugin enables or disables.
 - Console Command entries for commands run from the server console. Commands containing `password`, `token`, or `key`, plus `op` and `deop` commands, are redacted.
-- Player command usage, excluding anything listed in `ignored-commands`.
+- Player command usage, excluding anything listed in `ignored-commands`. Login and private message commands (`/login`, `/register`, `/msg`, `/tell`, ...) are never logged.
 - Significant advancements; recipe advancements are skipped.
 
 Join, leave, and death messages are sent by the Chat Bridge module to its events channel, not by this module. The shipped `log-join-leave` and `log-deaths` keys are not read here.

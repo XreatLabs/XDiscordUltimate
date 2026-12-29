@@ -6,7 +6,7 @@ Main file: `plugins/XDiscordUltimate/config.yml`. It is created from the jar on 
 
 | Section | Purpose |
 |---------|---------|
-| `adminIDs` | Discord user IDs treated as trusted admins for console, server control, and announcements |
+| `adminIDs` | Discord user IDs treated as trusted admins for console, server control, and announcements. Empty by default |
 | `general` | Debug mode, default language, update checks |
 | `features` | One block per module, each gated by `enabled` |
 | `discord` | Bot credentials, activity, command settings, channel map |
@@ -92,7 +92,7 @@ Notable module keys:
 | `commands.use-slash-commands` / `commands.legacy-prefix` | Command settings declared in the shipped config |
 | `activity.type` / `activity.text` / `activity.status` | Bot presence (text supports `%players%` and `%max%`) |
 | `intents.members` / `intents.presences` / `intents.message-content` | Privileged gateway intents (default all `true`). Must match the Developer Portal toggles or the bot fails with error 4014 |
-| `channels.*` | Named channel map: welcome, logs, chat, console, events, tickets, moderation |
+| `channels.*` | Named channel map: welcome, rules (linked in the welcome message), logs, chat, console, events, tickets, moderation |
 
 ## database
 
@@ -101,8 +101,7 @@ Notable module keys:
 | `type` | sqlite | `sqlite`, `mysql`, or `postgresql` |
 | `sqlite.file` | data.db | File name inside the plugin folder |
 | `mysql.host` / `port` / `database` / `username` / `password` / `ssl` | localhost / 3306 / xdiscord / root / password / false | MySQL connection |
-
-For PostgreSQL, set `type: "postgresql"` and add a `database.postgresql` section with `host`, `port` (default 5432), `database`, `username`, and `password`. It is read by the plugin but is not present in the default config file.
+| `postgresql.host` / `port` / `database` / `username` / `password` | localhost / 5432 / xdiscord / postgres / password | PostgreSQL connection |
 
 ## messages
 

@@ -17,7 +17,7 @@ if (envFile.exists()) {
 group = 'com.xreatlabs.xdiscordultimate'
 
 // Release version; use -Pdev for a development build (version gets a -DEV suffix)
-def baseVersion = '1.3.0'
+def baseVersion = '1.3.1'
 version = project.hasProperty('dev') ? "${baseVersion}-DEV" : baseVersion
 
 // Java 16+ for 1.17+, Java 21+ for 26.x
@@ -25,6 +25,11 @@ version = project.hasProperty('dev') ? "${baseVersion}-DEV" : baseVersion
 java {
     sourceCompatibility = JavaVersion.VERSION_16
     targetCompatibility = JavaVersion.VERSION_16
+}
+
+// Tests exercise classes that use the runtime-loaded libraries
+configurations {
+    testImplementation.extendsFrom compileOnly
 }
 
 repositories {
@@ -63,8 +68,8 @@ dependencies {
 
     // Testing dependencies
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.0'
-    testImplementation 'org.mockito:mockito-core:5.5.0'
-    testImplementation 'org.xerial:sqlite-jdbc:3.42.0.0'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.0'
+    testImplementation 'org.mockito:mockito-core:5.20.0'
 }
 
 test {

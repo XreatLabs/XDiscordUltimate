@@ -3,6 +3,7 @@ package com.xreatlabs.xdiscordultimate.listeners;
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
 import com.xreatlabs.xdiscordultimate.modules.chatbridge.ChatBridgeModule;
 import com.xreatlabs.xdiscordultimate.modules.verification.VerificationModule;
+import com.xreatlabs.xdiscordultimate.utils.CommandLogFilter;
 import com.xreatlabs.xdiscordultimate.utils.EmbedUtils;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -104,7 +105,7 @@ public class PlayerListener implements Listener {
         }
         
         // Update last seen
-        plugin.getDatabaseManager().updatePlayerStats(uuid, "last_seen", (int) (System.currentTimeMillis() / 1000));
+        plugin.getDatabaseManager().updateLastSeen(uuid);
     }
     
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -152,7 +153,7 @@ public class PlayerListener implements Listener {
 
         ChatBridgeModule chatBridge = plugin.getModuleManager().getModule(ChatBridgeModule.class);
         if (chatBridge != null) {
-            chatBridge.sendSystemMessage(message, EmbedUtils.WARNING, plugin.getConfig().getString("features.server-logging.logs-channel-id"));
+            chatBridge.sendLogMessage(message, EmbedUtils.WARNING);
         }
     }
 
@@ -185,22 +186,20 @@ public class PlayerListener implements Listener {
 
         Player player = event.getPlayer();
         String command = event.getMessage();
-        String commandBase = command.split(" ")[0].toLowerCase().substring(1);
 
-        java.util.List<String> ignoredCommands = plugin.getConfig().getStringList("features.server-logging.ignored-commands");
-
-        if (ignoredCommands.stream().anyMatch(commandBase::equalsIgnoreCase)) {
-            return; // Don't log ignored commands
+        if (!CommandLogFilter.shouldLog(command,
+                plugin.getConfig().getStringList("features.server-logging.ignored-commands"))) {
+            return;
         }
 
         String message = plugin.getConfig().getString("features.server-logging.command-message", "```[%timestamp%] %player% used command: %command%```")
                 .replace("%player%", player.getName())
-                .replace("%command%", command)
+                .replace("%command%", command.replace("`", "'"))
                 .replace("%timestamp%", new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new java.util.Date()));
 
         ChatBridgeModule chatBridge = plugin.getModuleManager().getModule(ChatBridgeModule.class);
         if (chatBridge != null) {
-            chatBridge.sendSystemMessage(message, null, plugin.getConfig().getString("features.server-logging.logs-channel-id"));
+            chatBridge.sendLogMessage(message, null);
         }
     }
 }

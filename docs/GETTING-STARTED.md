@@ -1,6 +1,6 @@
 # Getting Started
 
-Step-by-step setup for XDiscordUltimate v1.3.0.
+Step-by-step setup for XDiscordUltimate v1.3.1.
 
 ## Requirements
 
@@ -55,13 +55,13 @@ Recommended keys to review:
 | `discord.guild-name` | Server name shown by `/discord` |
 | `features.chat-bridge.chat-channel-id` | Chat bridge channel (name or ID) |
 | `features.server-logging.logs-channel-id` | Log channel (name or ID) |
-| `adminIDs` | Discord user IDs allowed to run admin/console commands |
+| `adminIDs` | Discord user IDs allowed to run admin/console commands. Empty by default; add your own ID |
 
 ## 5. Start and verify
 
 Start the server and check the console for:
 
-- `XDiscordUltimate v1.3.0 has been enabled!`
+- `XDiscordUltimate v1.3.1 has been enabled!`
 - `Discord bot connected successfully!`
 - `Successfully connected to guild: <name>`
 - `Registered N slash commands to <guild>`

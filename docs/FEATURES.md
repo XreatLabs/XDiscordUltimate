@@ -51,7 +51,7 @@ Ticket panel posted in `ticket-panel-channel`, category and support role configu
 
 ## Moderation
 
-Syncs bans, kicks, and mutes with Discord (`sync-bans`, `sync-kicks`, `sync-mutes`, `muted-role`), applies Discord timeouts/mutes to Minecraft chat, persists mutes across restarts, and logs moderation actions. Includes word/regex chat filter (`filter-words`, bypass with `xdiscord.bypass.filter`) and `/report` with cooldown and verification requirement.
+Syncs bans, kicks, and mutes with Discord (`sync-bans`, `sync-kicks`, `sync-mutes`, `muted-role`), applies Discord timeouts/mutes to Minecraft chat, persists mutes across restarts, and logs moderation actions. Includes a whole-word, wildcard and regex chat filter (`filter-words`, bypass with `xdiscord.bypass.filter`) and `/report` with cooldown and verification requirement.
 
 ## Bot Console
 
@@ -99,7 +99,7 @@ Discord `/balance`, `/baltop`, and `/pay` commands backed by Vault. Transfers ar
 
 ## Whitelist
 
-Players request whitelist access with `/whitelist <username>` in-game or the Discord `/whitelist` command. Requests are posted to `whitelist-channel` for staff to accept or decline, with optional DMs on either outcome.
+Players request whitelist access with `/whitelistrequest <username>` in-game or the Discord `/whitelist` command. Requests are posted to `whitelist-channel` for staff to accept or decline, with optional DMs on either outcome.
 
 ## Role Menus
 

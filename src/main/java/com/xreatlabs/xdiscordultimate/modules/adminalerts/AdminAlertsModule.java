@@ -29,6 +29,7 @@ import java.util.stream.Collectors;
 public class AdminAlertsModule extends Module implements Listener {
     
     private String alertsChannelName;
+    private org.bukkit.scheduler.BukkitTask monitorTask;
     private boolean alertSuspiciousCommands;
     private boolean alertOppedPlayers;
     private boolean alertResourceUsage;
@@ -84,6 +85,11 @@ public class AdminAlertsModule extends Module implements Listener {
     
     @Override
     protected void onDisable() {
+        if (monitorTask != null) {
+            monitorTask.cancel();
+            monitorTask = null;
+        }
+
         // Unregister events
         PlayerJoinEvent.getHandlerList().unregister(this);
         PlayerCommandPreprocessEvent.getHandlerList().unregister(this);
@@ -190,7 +196,7 @@ public class AdminAlertsModule extends Module implements Listener {
         }
     }
     
-    @EventHandler(priority = EventPriority.MONITOR)
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onServerCommand(ServerCommandEvent event) {
         if (!alertSuspiciousCommands) return;
         
@@ -236,7 +242,7 @@ public class AdminAlertsModule extends Module implements Listener {
     }
     
     private void startResourceMonitoring() {
-        new BukkitRunnable() {
+        monitorTask = new BukkitRunnable() {
             @Override
             public void run() {
                 // Check TPS

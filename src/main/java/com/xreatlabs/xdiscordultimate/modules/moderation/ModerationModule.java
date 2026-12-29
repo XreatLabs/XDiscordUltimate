@@ -63,7 +63,8 @@ public class ModerationModule extends Module implements Listener {
     private final Map<UUID, List<ModerationAction>> playerHistory = new ConcurrentHashMap<>();
 
     // Synced mutes (Discord timeout / muted role -> Minecraft chat)
-    private final Set<UUID> mutedPlayers = ConcurrentHashMap.newKeySet();
+    private final MuteList mutes = new MuteList();
+    private org.bukkit.scheduler.BukkitTask muteExpiryTask;
     private java.io.File mutesFile;
     
     public ModerationModule(XDiscordUltimate plugin) {
@@ -88,6 +89,7 @@ public class ModerationModule extends Module implements Listener {
         
         // Register Bukkit events
         Bukkit.getPluginManager().registerEvents(this, plugin);
+        muteExpiryTask = SchedulerCompat.runTaskTimer(plugin, this::endExpiredMutes, 20L, 20L);
         
         info("Moderation module enabled - waiting for Discord...");
     }
@@ -105,10 +107,15 @@ public class ModerationModule extends Module implements Listener {
     @Override
     protected void onDisable() {
         // Unregister Discord listener
-        if (discordListener != null && plugin.getDiscordManager() != null && plugin.getDiscordManager().isReady()) {
+        if (discordListener != null && plugin.getDiscordManager() != null && plugin.getDiscordManager().getJDA() != null) {
             plugin.getDiscordManager().getJDA().removeEventListener(discordListener);
         }
         
+        if (muteExpiryTask != null) {
+            muteExpiryTask.cancel();
+            muteExpiryTask = null;
+        }
+
         // Save moderation history
         saveModerationHistory();
         saveMutes();
@@ -465,17 +472,20 @@ public class ModerationModule extends Module implements Listener {
 
             if (minecraftUuid == null) return;
 
-            Player player = Bukkit.getPlayer(minecraftUuid);
-            if (player == null) return;
-            
             if (timeoutEnd != null && timeoutEnd.isAfter(OffsetDateTime.now())) {
                 // Muted
-                mutePlayer(minecraftUuid);
+                boolean hasMutedRole = member.getRoles().stream().anyMatch(ModerationModule.this::isMutedRole);
+                mutePlayer(minecraftUuid, hasMutedRole
+                    ? MuteList.PERMANENT : timeoutEnd.toInstant().toEpochMilli());
                 Duration duration = Duration.between(OffsetDateTime.now(), timeoutEnd);
                 logDiscordModerationAction("TIMEOUT", member.getUser(),
                     "Discord timeout synced to Minecraft (Duration: " + formatDuration(duration) + ")");
             } else {
-                // Unmuted
+                // The muted role is a separate mute and stays in place
+                if (member.getRoles().stream().anyMatch(ModerationModule.this::isMutedRole)) {
+                    mutePlayer(minecraftUuid, MuteList.PERMANENT);
+                    return;
+                }
                 unmutePlayer(minecraftUuid);
                 logDiscordModerationAction("UNTIMEOUT", member.getUser(),
                     "Discord timeout removed");
@@ -495,7 +505,7 @@ public class ModerationModule extends Module implements Listener {
                     UUID minecraftUuid = plugin.getDatabaseManager().getMinecraftUuidSync(event.getMember().getId());
 
                     if (minecraftUuid != null) {
-                        mutePlayer(minecraftUuid);
+                        mutePlayer(minecraftUuid, MuteList.PERMANENT);
                         logDiscordModerationAction("MUTE", event.getUser(),
                             "Discord mute role synced to Minecraft");
                     }
@@ -514,7 +524,11 @@ public class ModerationModule extends Module implements Listener {
                     // Sync unmute to Minecraft (JDA callback is already async, so a sync DB lookup is safe)
                     UUID minecraftUuid = plugin.getDatabaseManager().getMinecraftUuidSync(event.getMember().getId());
 
-                    if (minecraftUuid != null) {
+                    OffsetDateTime timeoutEnd = event.getMember().getTimeOutEnd();
+                    if (minecraftUuid != null && timeoutEnd != null && timeoutEnd.isAfter(OffsetDateTime.now())) {
+                        // Still timed out, so the mute now ends with the timeout
+                        mutePlayer(minecraftUuid, timeoutEnd.toInstant().toEpochMilli());
+                    } else if (minecraftUuid != null) {
                         unmutePlayer(minecraftUuid);
                         logDiscordModerationAction("UNMUTE", event.getUser(),
                             "Discord unmute synced to Minecraft");
@@ -526,7 +540,7 @@ public class ModerationModule extends Module implements Listener {
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onAsyncChat(org.bukkit.event.player.AsyncPlayerChatEvent event) {
         if (!syncMutes) return;
-        if (!mutedPlayers.contains(event.getPlayer().getUniqueId())) return;
+        if (!isPlayerMuted(event.getPlayer().getUniqueId())) return;
         event.setCancelled(true);
         event.getPlayer().sendMessage(ColorUtils.parse(
             "<gradient:#FF5555:#AA0000>Muted!</gradient> &7You are muted. Wait for staff to unmute you."));
@@ -535,16 +549,18 @@ public class ModerationModule extends Module implements Listener {
     @EventHandler
     public void onMutedPlayerJoin(org.bukkit.event.player.PlayerJoinEvent event) {
         if (!syncMutes) return;
-        if (!mutedPlayers.contains(event.getPlayer().getUniqueId())) return;
+        if (!isPlayerMuted(event.getPlayer().getUniqueId())) return;
         event.getPlayer().sendMessage(ColorUtils.parse(
             "<gradient:#FF5555:#AA0000>Muted!</gradient> &7You are currently muted."));
     }
 
-    private void mutePlayer(UUID uuid) {
+    private void mutePlayer(UUID uuid, long expiresAt) {
         if (uuid == null) return;
-        if (mutedPlayers.add(uuid)) {
+        boolean alreadyMuted = isPlayerMuted(uuid);
+        if (mutes.mute(uuid, expiresAt)) {
             saveMutes();
         }
+        if (alreadyMuted) return;
         Player online = Bukkit.getPlayer(uuid);
         if (online != null) {
             SchedulerCompat.runTask(plugin, () -> online.sendMessage(
@@ -554,9 +570,19 @@ public class ModerationModule extends Module implements Listener {
 
     private void unmutePlayer(UUID uuid) {
         if (uuid == null) return;
-        if (mutedPlayers.remove(uuid)) {
-            saveMutes();
-        }
+        if (!mutes.unmute(uuid)) return;
+        saveMutes();
+        notifyUnmuted(uuid);
+    }
+
+    private void endExpiredMutes() {
+        List<UUID> expired = mutes.removeExpired(System.currentTimeMillis());
+        if (expired.isEmpty()) return;
+        saveMutes();
+        expired.forEach(this::notifyUnmuted);
+    }
+
+    private void notifyUnmuted(UUID uuid) {
         Player online = Bukkit.getPlayer(uuid);
         if (online != null) {
             SchedulerCompat.runTask(plugin, () -> online.sendMessage(
@@ -565,38 +591,23 @@ public class ModerationModule extends Module implements Listener {
     }
 
     public boolean isPlayerMuted(UUID uuid) {
-        return mutedPlayers.contains(uuid);
+        return mutes.isMuted(uuid, System.currentTimeMillis());
     }
 
     private void loadMutes() {
         mutesFile = new java.io.File(plugin.getDataFolder(), "moderation-mutes.yml");
         if (!mutesFile.exists()) return;
         try {
-            org.bukkit.configuration.file.YamlConfiguration data =
-                org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(mutesFile);
-            mutedPlayers.clear();
-            for (String id : data.getStringList("muted")) {
-                try {
-                    mutedPlayers.add(UUID.fromString(id));
-                } catch (IllegalArgumentException ignored) {
-                }
-            }
+            mutes.load(org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(mutesFile));
         } catch (Exception e) {
             warning("Could not load moderation-mutes.yml: " + e.getMessage());
         }
     }
 
-    private void saveMutes() {
+    private synchronized void saveMutes() {
         if (mutesFile == null) return;
         try {
-            org.bukkit.configuration.file.YamlConfiguration data =
-                new org.bukkit.configuration.file.YamlConfiguration();
-            java.util.List<String> ids = new ArrayList<>();
-            for (UUID uuid : mutedPlayers) {
-                ids.add(uuid.toString());
-            }
-            data.set("muted", ids);
-            data.save(mutesFile);
+            mutes.save().save(mutesFile);
         } catch (Exception e) {
             warning("Could not save moderation-mutes.yml: " + e.getMessage());
         }
@@ -795,7 +806,7 @@ public class ModerationModule extends Module implements Listener {
      * Check if a player is muted
      */
     public boolean isPlayerMuted(Player player) {
-        if (mutedPlayers.contains(player.getUniqueId())) {
+        if (isPlayerMuted(player.getUniqueId())) {
             return true;
         }
 

@@ -46,7 +46,7 @@ public class ConfigManager {
         InputStream defConfigStream = plugin.getResource(fileName);
         if (defConfigStream != null) {
             YamlConfiguration defConfig = YamlConfiguration.loadConfiguration(
-                new InputStreamReader(defConfigStream));
+                new InputStreamReader(defConfigStream, java.nio.charset.StandardCharsets.UTF_8));
             config.setDefaults(defConfig);
         }
         
@@ -88,7 +88,7 @@ public class ConfigManager {
             InputStream defConfigStream = plugin.getResource(fileName);
             if (defConfigStream != null) {
                 YamlConfiguration defConfig = YamlConfiguration.loadConfiguration(
-                    new InputStreamReader(defConfigStream));
+                    new InputStreamReader(defConfigStream, java.nio.charset.StandardCharsets.UTF_8));
                 config.setDefaults(defConfig);
             }
             

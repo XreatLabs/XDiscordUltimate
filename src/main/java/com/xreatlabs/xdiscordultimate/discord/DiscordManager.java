@@ -351,6 +351,15 @@ public class DiscordManager {
     }
     
     /**
+     * Register the slash commands again after modules were enabled or disabled
+     */
+    public void refreshSlashCommands() {
+        if (discordListener != null) {
+            discordListener.registerSlashCommands();
+        }
+    }
+
+    /**
      * Check if bot is ready
      */
     public boolean isReady() {
@@ -370,6 +379,22 @@ public class DiscordManager {
             plugin.getLogger().warning("'" + id + "' is not a valid Discord channel ID. Please check your config.yml.");
             return null;
         }
+    }
+
+    /**
+     * Find a text channel in the main server by ID or by name.
+     */
+    public TextChannel findTextChannel(String idOrName) {
+        if (idOrName == null || idOrName.trim().isEmpty() || !isReady()) return null;
+        String value = idOrName.trim();
+        Guild guild = getMainGuild();
+        if (guild == null) return null;
+        // 20 digits can be too large for an ID, which JDA answers with an exception
+        if (value.matches("\\d{17,19}")) {
+            TextChannel byId = guild.getTextChannelById(value);
+            if (byId != null) return byId;
+        }
+        return guild.getTextChannelsByName(value, true).stream().findFirst().orElse(null);
     }
 
     public TextChannel getConsoleChannel() {

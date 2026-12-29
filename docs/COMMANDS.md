@@ -17,7 +17,7 @@
 | `/discordconsole <command>` | `dconsole` | `xdiscord.console` | Run a command as the server console |
 | `/welcomedm <test\|reload\|help>` | - | `xdiscord.admin` | Test or reload the welcome DM module |
 | `/ip [set <address>]` | - | `xdiscord.ip` (`xdiscord.ip.admin` for set) | Show or set the server address image |
-| `/whitelist <username>` | - | `xdiscord.whitelist` | Submit a whitelist request |
+| `/whitelistrequest <username>` | `wlrequest`, `requestwhitelist` | `xdiscord.whitelist` | Submit a whitelist request. Before 1.3.1 this was `/whitelist` |
 | `/xdiscord ...` | `xdu`, `xdiscordultimate` | `xdiscord.admin` | Main admin command, see below |
 
 Note that plugin.yml declares `discord` as an alias of `/verify` while a separate `/discord` invite command also exists, so that label is ambiguous. Use `/verify <code>` or `/link <code>` to enter a code.

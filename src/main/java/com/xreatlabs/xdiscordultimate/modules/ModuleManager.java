@@ -1,5 +1,6 @@
 package com.xreatlabs.xdiscordultimate.modules;
 
+import java.util.LinkedHashMap;
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
 import com.xreatlabs.xdiscordultimate.modules.chatbridge.ChatBridgeModule;
 import com.xreatlabs.xdiscordultimate.modules.logging.ServerLoggingModule;
@@ -32,7 +33,7 @@ public class ModuleManager {
     
     public ModuleManager(XDiscordUltimate plugin) {
         this.plugin = plugin;
-        this.modules = new HashMap<>();
+        this.modules = new LinkedHashMap<>(); // modules start after the ones they depend on
     }
     
     /**
@@ -110,6 +111,11 @@ public class ModuleManager {
         for (String dependency : dependsOn.value()) {
             if (!isModuleEnabled(dependency)) {
                 plugin.getLogger().warning("Module '" + module.getName() + "' requires '" + dependency + "' which is disabled.");
+                return false;
+            }
+            Module required = modules.get(dependency);
+            if (required == null || !required.isEnabled()) {
+                plugin.getLogger().warning("Module '" + module.getName() + "' requires '" + dependency + "' which did not start.");
                 return false;
             }
         }
@@ -193,18 +199,33 @@ public class ModuleManager {
     }
 
     /**
-     * Reload cached configuration in all modules without restarting them
+     * Apply config changes to all modules: start newly enabled ones, stop newly disabled
+     * ones, and refresh the rest.
      */
     public void reloadModuleConfigs() {
-        for (Module module : modules.values()) {
-            if (module.isEnabled()) {
-                try {
+        boolean modulesChanged = false;
+        for (Map.Entry<String, Module> entry : modules.entrySet()) {
+            Module module = entry.getValue();
+            try {
+                boolean shouldRun = isModuleEnabled(entry.getKey()) && checkDependencies(module);
+                if (module.isEnabled() && !shouldRun) {
+                    module.disable();
+                    modulesChanged = true;
+                } else if (!module.isEnabled() && shouldRun) {
+                    module.start();
+                    modulesChanged = true;
+                } else if (module.isEnabled()) {
                     module.reloadConfig();
-                } catch (Exception e) {
-                    plugin.getLogger().log(Level.SEVERE,
-                        "Error reloading config for module: " + module.getName(), e);
                 }
+            } catch (Exception e) {
+                plugin.getLogger().log(Level.SEVERE,
+                    "Error reloading config for module: " + module.getName(), e);
             }
+        }
+
+        // Slash commands depend on which modules are running
+        if (modulesChanged && plugin.getDiscordManager() != null && plugin.getDiscordManager().isReady()) {
+            plugin.getDiscordManager().refreshSlashCommands();
         }
     }
     
@@ -231,6 +252,7 @@ public class ModuleManager {
         for (Module module : modules.values()) {
             if (module.isEnabled()) {
                 try {
+                    module.discordNotified();
                     module.onDiscordReady();
                 } catch (Exception e) {
                     plugin.getLogger().log(Level.SEVERE, 
@@ -240,6 +262,19 @@ public class ModuleManager {
         }
     }
     
+    /**
+     * Called when the connection to Discord is back after it was lost
+     */
+    public void onDiscordReconnected() {
+        for (Module module : modules.values()) {
+            try {
+                module.onDiscordReconnected();
+            } catch (Exception e) {
+                plugin.getLogger().log(Level.SEVERE, "Error connecting module to Discord: " + module.getName(), e);
+            }
+        }
+    }
+
     /**
      * Get all loaded modules
      */

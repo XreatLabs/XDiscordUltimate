@@ -1,6 +1,7 @@
 package com.xreatlabs.xdiscordultimate.utils;
 
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
+import com.xreatlabs.xdiscordultimate.modules.botconsole.BotConsoleModule;
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
 import org.apache.logging.log4j.core.LogEvent;
 import org.apache.logging.log4j.core.appender.AbstractAppender;
@@ -36,7 +37,7 @@ public class ConsoleAppender extends AbstractAppender {
             return;
         }
 
-        String message = event.getMessage().getFormattedMessage();
+        String message = CommandLogFilter.redactConsoleLine(event.getMessage().getFormattedMessage());
         if (message == null || message.trim().isEmpty()) {
             return;
         }
@@ -59,7 +60,11 @@ public class ConsoleAppender extends AbstractAppender {
 
         if (plugin.getDiscordManager() != null && plugin.getDiscordManager().isReady()) {
             TextChannel consoleChannel = plugin.getDiscordManager().getConsoleChannel();
-            if (consoleChannel != null) {
+            BotConsoleModule botConsole = plugin.getModuleManager() == null ? null
+                : plugin.getModuleManager().getModule(BotConsoleModule.class);
+            // Both can point at the same channel, which would show every line twice
+            boolean alreadyStreamed = consoleChannel != null && botConsole != null && botConsole.streamsTo(consoleChannel);
+            if (consoleChannel != null && !alreadyStreamed) {
                 consoleChannel.sendMessage("```" + message + "```").queue();
             }
         }
