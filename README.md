@@ -294,7 +294,7 @@ database:
 ## Support
 
 - **Issues**: [GitHub Issues](https://github.com/xreatlabs/XDiscordUltimate/issues)
-- **Discord**: [Join our Discord](https://discord.gg/xreatlabs)
+- **Discord**: [Join our Discord](https://discord.gg/yAgRafG6JD)
 
 ## License
 
