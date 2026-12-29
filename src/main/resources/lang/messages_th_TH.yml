@@ -63,7 +63,7 @@ verification:
   login-unlinked: "&eบัญชี Discord ของคุณถูกยกเลิกการเชื่อมต่อ เข้าร่วมอีกครั้งเพื่อรับรหัสใหม่"
 tickets:
   created: '<gradient:#55FFFF:#5555FF>ตั๋ว #%id%</gradient> &7สร้างแล้ว! เจ้าหน้าที่จะช่วยเหลือเร็วๆ นี้'
-  closed: '<gradient:#AAAAAA:#555555>ตั๋ว #%id%</gradient> &7ถูกปิดแล้ว'
+  closed: '<gradient:#AAAAAA:#555555>ตั๋ว #%id%</gradient> &7ถูกปิดแล้ว &8(&e%by%&8)'
   not-found: <gradient:#FF5555:#AA0000>ไม่พบ!</gradient> &7ตั๋วไม่มีอยู่
   max-tickets: <gradient:#FFAA00:#FF5555>ถึงขีดจำกัด!</gradient> &7ถึงจำนวนตั๋วสูงสุดแล้ว
   created-hint: "&8• &7ประเภท: &e%type% &8• &7ความสำคัญ: &e%priority% &8• &7ติดตามความคืบหน้าใน Discord"
@@ -141,13 +141,11 @@ help:
   support: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/support <msg> &8- &7สร้างตั๋ว'
   stats: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/stats [player] &8- &7ดูสถิติ'
   report: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/report <player> <reason> &8- &7รายงานผู้เล่น'
-  must-verify: <gradient:#FFAA00:#FF5555>ต้องมีการยืนยัน!</gradient> &7คุณต้องยืนยันบัญชี Discord เพื่อรายงานผู้เล่น ใช้ &e/verify &7ใน Discord
   help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/discordhelp &8- &7แสดงเมนูนี้'
 commands:
   verify: เชื่อมโยงบัญชี Discord ของคุณกับ Minecraft
   support: สร้างตั๋วสนับสนุนเพื่อความช่วยเหลือจากเจ้าหน้าที่
   report: รายงานผู้เล่นไปยังผู้ดูแล Discord
-  must-verify: <gradient:#FFAA00:#FF5555>ต้องมีการยืนยัน!</gradient> &7คุณต้องยืนยันบัญชี Discord เพื่อรายงานผู้เล่น ใช้ &e/verify &7ใน Discord
   discord: รับลิงก์เชิญเข้าเซิร์ฟเวอร์ Discord
   embed: ส่งฝังแบบกำหนดเองไปยัง Discord
   announce: ออกอากาศประกาศไปยัง Discord และในเกม

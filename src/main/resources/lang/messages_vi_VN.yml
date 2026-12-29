@@ -15,7 +15,7 @@ errors:
   verification-failed: <gradient:#FF5555:#AA0000>Xác minh thất bại!</gradient> &7Vui lòng thử lại.
   cooldown: <gradient:#FFAA00:#FF5555>Hồi chiêu!</gradient> &7Vui lòng đợi trước khi sử dụng lại.
   feature-disabled: <gradient:#AAAAAA:#555555>Tính năng bị vô hiệu hóa!</gradient> &7Tính năng này hiện đang tắt.
-  discord-not-linked: <gradient:#5555FF:#AA00AA>Cần Discord!</gradient> &7Liên kết trước với &e/verify &7.
+  discord-not-linked: <gradient:#5555FF:#AA00AA>Cần Discord!</gradient> &7Liên kết trước với &e/verify&7.
   cannot-report-admin: <gradient:#FF5555:#AA0000>Không Thể Báo Cáo Admin!</gradient> &7Bạn không thể báo cáo quản trị viên máy chủ.
   module-not-available: <gradient:#FF5555:#FFAA00>Module Không Khả Dụng!</gradient> &7Tính năng này hiện không khả dụng.
   ticket-create-failed: <gradient:#FF5555:#AA0000>Lỗi!</gradient> &7Không thể tạo ticket. Vui lòng thử lại.
@@ -63,7 +63,7 @@ verification:
   login-unlinked: "&eTài khoản Discord của bạn đã bị hủy liên kết. Vào lại để nhận mã mới."
 tickets:
   created: '<gradient:#55FFFF:#5555FF>Vé #%id%</gradient> &7đã tạo! Nhân viên sẽ sớm giúp đỡ.'
-  closed: '<gradient:#AAAAAA:#555555>Vé #%id%</gradient> &7đã được đóng.'
+  closed: '<gradient:#AAAAAA:#555555>Vé #%id%</gradient> &7đã được đóng. &8(&e%by%&8)'
   not-found: <gradient:#FF5555:#AA0000>Không tìm thấy!</gradient> &7Vé không tồn tại.
   max-tickets: <gradient:#FFAA00:#FF5555>Đạt giới hạn!</gradient> &7Đạt số lượng vé tối đa.
   created-hint: "&8• &7Loại: &e%type% &8• &7Ưu tiên: &e%priority% &8• &7Xem cập nhật trên Discord."
@@ -141,13 +141,11 @@ help:
   support: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/support <msg> &8- &7Tạo vé'
   stats: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/stats [player] &8- &7Xem thống kê'
   report: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/report <player> <reason> &8- &7Báo cáo người chơi'
-  must-verify: <gradient:#FFAA00:#FF5555>Cần Xác Thực!</gradient> &7Bạn cần xác minh tài khoản Discord để báo cáo người chơi. Sử dụng &e/verify &7trong Discord.
   help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/discordhelp &8- &7Hiển thị menu này'
 commands:
   verify: Liên kết tài khoản Discord của bạn với Minecraft
   support: Tạo vé hỗ trợ để được nhân viên giúp đỡ
   report: Báo cáo người chơi đến điều hành viên Discord
-  must-verify: <gradient:#FFAA00:#FF5555>Cần Xác Thực!</gradient> &7Bạn cần xác minh tài khoản Discord để báo cáo người chơi. Sử dụng &e/verify &7trong Discord.
   discord: Nhận liên kết mời máy chủ Discord
   embed: Gửi nhúng tùy chỉnh đến Discord
   announce: Phát thông báo đến Discord và trong game

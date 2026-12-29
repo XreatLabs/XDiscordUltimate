@@ -15,7 +15,7 @@ errors:
   verification-failed: <gradient:#FF5555:#AA0000>Verificatie Mislukt!</gradient> &7Probeer het opnieuw.
   cooldown: <gradient:#FFAA00:#FF5555>Cooldown!</gradient> &7Wacht alstublieft voor opnieuw gebruik.
   feature-disabled: <gradient:#AAAAAA:#555555>Functie Uitgeschakeld!</gradient> &7Deze functie is momenteel uit.
-  discord-not-linked: <gradient:#5555FF:#AA00AA>Discord Vereist!</gradient> &7Koppel eerst met &e/verify &7.
+  discord-not-linked: <gradient:#5555FF:#AA00AA>Discord Vereist!</gradient> &7Koppel eerst met &e/verify&7.
   cannot-report-admin: <gradient:#FF5555:#AA0000>Kan Admins Niet Rapporteren!</gradient> &7Je kunt serverbeheerders niet rapporteren.
   module-not-available: <gradient:#FF5555:#FFAA00>Module Niet Beschikbaar!</gradient> &7Deze functie is momenteel niet beschikbaar.
   ticket-create-failed: <gradient:#FF5555:#AA0000>Fout!</gradient> &7Ticket aanmaken mislukt. Probeer het opnieuw.
@@ -63,7 +63,7 @@ verification:
   login-unlinked: "&eJe Discord-account is ontkoppeld. Kom opnieuw binnen voor een nieuwe code."
 tickets:
   created: '<gradient:#55FFFF:#5555FF>Ticket #%id%</gradient> &7aangemaakt! Staff helpt zo.'
-  closed: '<gradient:#AAAAAA:#555555>Ticket #%id%</gradient> &7is gesloten.'
+  closed: '<gradient:#AAAAAA:#555555>Ticket #%id%</gradient> &7is gesloten. &8(&e%by%&8)'
   not-found: <gradient:#FF5555:#AA0000>Niet Gevonden!</gradient> &7Ticket bestaat niet.
   max-tickets: <gradient:#FFAA00:#FF5555>Limiet Bereikt!</gradient> &7Maximaal aantal open tickets bereikt.
   created-hint: "&8• &7Type: &e%type% &8• &7Prioriteit: &e%priority% &8• &7Kijk in Discord voor updates."
@@ -141,13 +141,11 @@ help:
   support: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/support <msg> &8- &7Maak ticket'
   stats: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/stats [player] &8- &7Bekijk statistieken'
   report: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/report <player> <reason> &8- &7Rapporteer speler'
-  must-verify: <gradient:#FFAA00:#FF5555>Verificatie Vereist!</gradient> &7Je moet je Discord-account verifiëren om spelers te rapporteren. Gebruik &e/verify &7in Discord.
   help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/discordhelp &8- &7Toon dit menu'
 commands:
   verify: Koppel je Discord-account met Minecraft
   support: Maak een ondersteuningsticket voor stafhulp
   report: Rapporteer een speler aan Discord-moderators
-  must-verify: <gradient:#FFAA00:#FF5555>Verificatie Vereist!</gradient> &7Je moet je Discord-account verifiëren om spelers te rapporteren. Gebruik &e/verify &7in Discord.
   discord: Krijg de Discord-server uitnodigingslink
   embed: Stuur een aangepaste embed naar Discord
   announce: Zend een aankondiging uit naar Discord en in-game

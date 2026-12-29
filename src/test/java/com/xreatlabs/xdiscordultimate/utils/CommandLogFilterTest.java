@@ -35,6 +35,15 @@ class CommandLogFilterTest {
     }
 
     @Test
+    void hidesIpAddresses() {
+        assertEquals("ban-ip [IP address] spam", CommandLogFilter.withoutAddresses("ban-ip 203.0.113.7 spam"));
+        assertEquals("ban-ip [IP address]", CommandLogFilter.withoutAddresses("ban-ip 2001:db8::1"));
+        assertEquals("ban-ip [IP address]", CommandLogFilter.withoutAddresses("ban-ip 2001:db8:0:0:0:0:0:1"));
+        String harmless = "minecraft:gamemode creative Steve at 12:30:00, version 1.21.11";
+        assertEquals(harmless, CommandLogFilter.withoutAddresses(harmless));
+    }
+
+    @Test
     void hidesArgumentsAfterAnyWhitespace() {
         assertFalse(CommandLogFilter.shouldLog("/login\thunter2", List.of()));
         assertEquals("login [hidden]", CommandLogFilter.redact("/authme:login hunter2"));

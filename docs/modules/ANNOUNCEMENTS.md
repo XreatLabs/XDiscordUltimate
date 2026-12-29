@@ -11,7 +11,7 @@ Keys under `features.announcements`:
 | `enabled` | `false` | Enables the module. |
 | `default-channel` | `"announcements"` | Discord channel used for announcements. |
 | `send-to-discord` | `false` | When true, announcements are posted to Discord as embeds. |
-| `allowed-roles` | `admin`, `moderator`, `staff` | Discord roles (ID or name) that can send announcements, besides `adminIDs`. |
+| `allowed-roles` | `admin`, `moderator`, `staff` | Discord roles (ID or name) that can send announcements, besides `adminIDs`. `[]` allows only `adminIDs`. |
 | `display` | `["bossbar"]` | Where players see them: `bossbar`, `chat`, `title`, `actionbar`. |
 | `title-fade-in`, `title-stay`, `title-fade-out` | `10`, `100`, `20` | Ticks, used by `title`. |
 | `prefix` | `"&6[&eAnnouncement&6] &f"` | In front of announcements in chat. |
@@ -43,7 +43,7 @@ Each entry under `scheduled.<id>`:
 | `discord` | `true` | Send to Discord. |
 | `discord-color` | `"#FFD700"` | Embed color for Discord posts. |
 
-A legacy `features.announcements.announcements` section is still read when `scheduled` is absent.
+When the clocks change, a time in the hour that happens twice is sent once, and a time in the hour that is left out is sent right after the change.
 
 ```yaml
 scheduled:

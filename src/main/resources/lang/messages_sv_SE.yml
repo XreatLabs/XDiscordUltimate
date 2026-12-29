@@ -15,7 +15,7 @@ errors:
   verification-failed: <gradient:#FF5555:#AA0000>Verifikation Misslyckades!</gradient> &7Försök igen.
   cooldown: <gradient:#FFAA00:#FF5555>Nedkylning!</gradient> &7Vänta innan du använder igen.
   feature-disabled: <gradient:#AAAAAA:#555555>Funktionen Inaktiverad!</gradient> &7Denna funktion är för närvarande avstängd.
-  discord-not-linked: <gradient:#5555FF:#AA00AA>Discord Krävs!</gradient> &7Länka först med &e/verify &7.
+  discord-not-linked: <gradient:#5555FF:#AA00AA>Discord Krävs!</gradient> &7Länka först med &e/verify&7.
   cannot-report-admin: <gradient:#FF5555:#AA0000>Kan Inte Rapportera Admins!</gradient> &7Du kan inte rapportera serveradministratörer.
   module-not-available: <gradient:#FF5555:#FFAA00>Modul Ej Tillgänglig!</gradient> &7Denna funktion är för närvarande inte tillgänglig.
   ticket-create-failed: <gradient:#FF5555:#AA0000>Fel!</gradient> &7Kunde inte skapa ärende. Försök igen.
@@ -63,7 +63,7 @@ verification:
   login-unlinked: "&eDitt Discord-konto är inte längre länkat. Anslut igen för att få en ny kod."
 tickets:
   created: '<gradient:#55FFFF:#5555FF>Ticket #%id%</gradient> &7skapad! Personal hjälper snart.'
-  closed: '<gradient:#AAAAAA:#555555>Ticket #%id%</gradient> &7har stängts.'
+  closed: '<gradient:#AAAAAA:#555555>Ticket #%id%</gradient> &7har stängts. &8(&e%by%&8)'
   not-found: <gradient:#FF5555:#AA0000>Hittades Inte!</gradient> &7Ticket finns inte.
   max-tickets: <gradient:#FFAA00:#FF5555>Gräns Nådd!</gradient> &7Maximalt antalet öppna tickets nått.
   created-hint: "&8• &7Typ: &e%type% &8• &7Prioritet: &e%priority% &8• &7Se Discord för uppdateringar."
@@ -141,13 +141,11 @@ help:
   support: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/support <msg> &8- &7Skapa ticket'
   stats: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/stats [player] &8- &7Visa statistik'
   report: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/report <player> <reason> &8- &7Rapportera spelare'
-  must-verify: <gradient:#FFAA00:#FF5555>Verifikation Krävs!</gradient> &7Du måste verifiera ditt Discord-konto för att rapportera spelare. Använd &e/verify &7i Discord.
   help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/discordhelp &8- &7Visa denna meny'
 commands:
   verify: Länka ditt Discord-konto med Minecraft
   support: Skapa en supportticket för personalhjälp
   report: Rapportera en spelare till Discord-moderatorer
-  must-verify: <gradient:#FFAA00:#FF5555>Verifikation Krävs!</gradient> &7Du måste verifiera ditt Discord-konto för att rapportera spelare. Använd &e/verify &7i Discord.
   discord: Få Discord-serverns inbjudningslänk
   embed: Skicka en anpassad inbäddning till Discord
   announce: Sänd ett meddelande till Discord och i spelet

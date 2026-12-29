@@ -63,7 +63,7 @@ verification:
   login-unlinked: "&eDiscord 계정 연동이 해제되었습니다. 다시 접속하면 새 코드를 받습니다."
 tickets:
   created: '<gradient:#55FFFF:#5555FF>티켓 #%id%</gradient> &7생성됨! 곧 도와드리겠습니다.'
-  closed: '<gradient:#AAAAAA:#555555>티켓 #%id%</gradient> &7가 닫혔습니다.'
+  closed: '<gradient:#AAAAAA:#555555>티켓 #%id%</gradient> &7가 닫혔습니다. &8(&e%by%&8)'
   not-found: <gradient:#FF5555:#AA0000>찾을 수 없음!</gradient> &7티켓이 존재하지 않습니다.
   max-tickets: <gradient:#FFAA00:#FF5555>최대 한도 도달!</gradient> &7최대 열린 티켓 수에 도달했습니다.
   created-hint: "&8• &7유형: &e%type% &8• &7우선순위: &e%priority% &8• &7Discord에서 진행 상황을 확인하세요."
@@ -141,13 +141,11 @@ help:
   support: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/support <msg> &8- &7티켓 생성'
   stats: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/stats [player] &8- &7통계 보기'
   report: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/report <player> <reason> &8- &7플레이어 신고'
-  must-verify: <gradient:#FFAA00:#FF5555>인증 필요!</gradient> &7플레이어를 신고하려면 Discord 계정을 인증해야 합니다. Discord에서 &e/verify &7를 사용하세요.
   help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/discordhelp &8- &7이 메뉴 표시'
 commands:
   verify: Discord 계정을 Minecraft에 연결
   support: 스태프 도움을 위한 지원 티켓 생성
   report: 플레이어를 Discord 관리자에게 신고
-  must-verify: <gradient:#FFAA00:#FF5555>인증 필요!</gradient> &7플레이어를 신고하려면 Discord 계정을 인증해야 합니다. Discord에서 &e/verify &7를 사용하세요.
   discord: Discord 서버 초대 링크 받기
   embed: Discord에 사용자 정의 임베드 보내기
   announce: Discord와 게임 내에 공지 브로드캐스트

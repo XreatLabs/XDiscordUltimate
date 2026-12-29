@@ -11,6 +11,9 @@ import net.dv8tion.jda.api.interactions.components.buttons.Button;
 /** The /ticket edit commands. */
 class TicketEditor {
 
+    /** Functions of the bot that check for themselves who may use them. */
+    private static final java.util.Set<String> TICKET_BUTTONS = java.util.Set.of("close_ticket", "claim_ticket", "unclaim_ticket");
+
     private final XDiscordUltimate plugin;
     private final TicketModule module;
 
@@ -38,10 +41,10 @@ class TicketEditor {
                 handleEditPriority(event, member, ticket);
                 break;
             case "addbutton":
-                handleEditAddButton(event, member, ticket);
+                if (staffOnly(event, member, ticket)) handleEditAddButton(event, member, ticket);
                 break;
             case "removebutton":
-                handleEditRemoveButton(event, member, ticket);
+                if (staffOnly(event, member, ticket)) handleEditRemoveButton(event, member, ticket);
                 break;
             default:
                 event.replyEmbeds(EmbedUtils.errorEmbed("Unknown Edit",
@@ -64,8 +67,7 @@ class TicketEditor {
         persistSubjectChange(ticket, newTitle);
         module.refreshWelcomeMessage(ticket);
         module.updateChannelTopic(ticket);
-        event.replyEmbeds(EmbedUtils.successEmbed("Title Updated",
-                "Ticket title changed from **" + oldTitle + "** to **" + newTitle + "**.").build())
+        event.replyEmbeds(module.texts.success("title-changed", "%old%", oldTitle, "%subject%", newTitle).build())
             .queue();
         module.log("Ticket #" + ticket.id + " title changed from '" + oldTitle + "' to '" + newTitle
             + "' by " + member.getEffectiveName());
@@ -84,8 +86,8 @@ class TicketEditor {
         }
         ticket.description = newDescription;
         module.refreshWelcomeMessage(ticket);
-        event.replyEmbeds(EmbedUtils.successEmbed("Description Updated",
-                "Ticket description has been updated.").build()).queue();
+        module.changed();
+        event.replyEmbeds(module.texts.success("description-changed").build()).queue();
         module.log("Ticket #" + ticket.id + " description updated by " + member.getEffectiveName());
         module.logTicketAction(ticket.id, "description-edited", member.getEffectiveName());
     }
@@ -99,24 +101,20 @@ class TicketEditor {
         module.refreshWelcomeMessage(ticket);
         module.updateChannelTopic(ticket);
 
-        EmbedBuilder reply = EmbedUtils.successEmbed("Priority Updated",
-                "Ticket #" + ticket.id + " priority changed from " + oldPriority.label + " to " + newPriority.label + ".")
-            .setColor(newPriority.color);
-        event.replyEmbeds(reply.build()).queue();
-
-        TextChannel channel = event.getGuild().getTextChannelById(ticket.channelId);
-        if (channel != null) {
-            EmbedBuilder broadcast = EmbedUtils.infoEmbed("Priority Updated",
-                    "Ticket #" + ticket.id + " is now " + newPriority.label)
-                .setColor(newPriority.color);
-            channel.sendMessageEmbeds(broadcast.build()).queue();
-        }
+        event.replyEmbeds(module.texts.embed("priority-changed", newPriority.color, module.placeholders(ticket)).build()).queue();
         module.log("Ticket #" + ticket.id + " priority changed from " + oldPriority.label
             + " to " + newPriority.label + " by " + member.getEffectiveName());
         module.logTicketAction(ticket.id, "priority-edited", member.getEffectiveName());
         module.saveActiveTickets();
     }
 
+
+    /** Buttons speak for the server, so the player who created the ticket may not change them. */
+    private boolean staffOnly(SlashCommandInteractionEvent event, Member member, Ticket ticket) {
+        if (module.isSupport(member, ticket)) return true;
+        event.replyEmbeds(module.texts.error("staff-only").build()).setEphemeral(true).queue();
+        return false;
+    }
 
     private void handleEditAddButton(SlashCommandInteractionEvent event, Member member, Ticket ticket) {
         String label = event.getOption("label").getAsString().trim();
@@ -137,7 +135,7 @@ class TicketEditor {
             return;
         }
 
-        Button button;
+        final Button button;
         try {
             switch (styleStr) {
                 case "LINK":
@@ -180,10 +178,17 @@ class TicketEditor {
             return;
         }
 
-        // Discord allows at most 5 buttons in a row
-        if (ticket.welcomeButtons.size() >= 5) {
+        if (button.getId() != null && ticket.welcomeButtons.stream().anyMatch(b -> button.getId().equals(b.getId()))) {
+            event.replyEmbeds(EmbedUtils.errorEmbed("Duplicate Button",
+                    "A button with that function already exists.").build())
+                .setEphemeral(true).queue();
+            return;
+        }
+
+        // Discord allows 25 buttons, of which 5 are kept for the links in config.yml
+        if (ticket.welcomeButtons.size() >= 20) {
             event.replyEmbeds(EmbedUtils.errorEmbed("Button Limit Reached",
-                    "A ticket can have at most 5 buttons. Remove one first.").build())
+                    "A ticket can have at most 20 buttons. Remove one first.").build())
                 .setEphemeral(true).queue();
             return;
         }
@@ -215,19 +220,12 @@ class TicketEditor {
     }
 
 
-    private String sanitizeCustomId(String target, String label) {
-        if (target != null && !target.isEmpty()) {
-            String trimmed = target.length() > 100 ? target.substring(0, 100) : target;
-            return trimmed.replaceAll("[^a-zA-Z0-9_:-]", "_");
-        }
-        return ("ticket_" + ticketSafeId() + "_" + label)
-            .replaceAll("[^a-zA-Z0-9_:-]", "_")
-            .substring(0, Math.min(100, label.length() + 16));
-    }
-
-
-    private String ticketSafeId() {
-        return String.valueOf(System.currentTimeMillis());
+    /** Own buttons get a prefix, so they can never trigger another function of the bot. */
+    static String sanitizeCustomId(String target, String label) {
+        if (target != null && TICKET_BUTTONS.contains(target.trim())) return target.trim();
+        String id = "custom:" + (target != null && !target.isEmpty() ? target : System.currentTimeMillis() + "_" + label)
+            .replaceAll("[^a-zA-Z0-9_-]", "_");
+        return id.length() > 100 ? id.substring(0, 100) : id;
     }
 
 

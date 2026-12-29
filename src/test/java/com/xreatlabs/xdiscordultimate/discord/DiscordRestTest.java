@@ -26,4 +26,12 @@ class DiscordRestTest {
         assertEquals(List.of("first", "second"),
             List.copyOf(DiscordRest.textChannels(new JsonParser().parse(json).getAsJsonArray()).values()));
     }
+
+    @Test
+    void aTokenWithStrangeCharactersIsNeverRepeated() {
+        for (String token : new String[]{"abc\u200b.def", "abc\ndef", "", null}) {
+            Exception e = assertThrows(DiscordRest.InvalidTokenException.class, () -> new DiscordRest(token).bot());
+            assertFalse(e.getMessage().contains("abc"));
+        }
+    }
 }

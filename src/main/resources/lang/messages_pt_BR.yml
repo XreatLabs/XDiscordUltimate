@@ -15,7 +15,7 @@ errors:
   verification-failed: <gradient:#FF5555:#AA0000>Falha na Verificação!</gradient> &7Por favor, tente novamente.
   cooldown: <gradient:#FFAA00:#FF5555>Cooldown!</gradient> &7Por favor, aguarde antes de usar novamente.
   feature-disabled: <gradient:#AAAAAA:#555555>Recurso Desativado!</gradient> &7Este recurso está atualmente desativado.
-  discord-not-linked: <gradient:#5555FF:#AA00AA>Discord Necessário!</gradient> &7Vincule primeiro com &e/verify &7.
+  discord-not-linked: <gradient:#5555FF:#AA00AA>Discord Necessário!</gradient> &7Vincule primeiro com &e/verify&7.
   cannot-report-admin: <gradient:#FF5555:#AA0000>Impossível Denunciar Admins!</gradient> &7Você não pode denunciar administradores do servidor.
   module-not-available: <gradient:#FF5555:#FFAA00>Módulo Indisponível!</gradient> &7Este recurso não está disponível no momento.
   ticket-create-failed: <gradient:#FF5555:#AA0000>Erro!</gradient> &7Falha ao criar ticket. Tente novamente.
@@ -63,7 +63,7 @@ verification:
   login-unlinked: "&eSua conta do Discord foi desvinculada. Entre novamente para receber um novo código."
 tickets:
   created: '<gradient:#55FFFF:#5555FF>Ticket #%id%</gradient> &7criado! A equipe ajudará em breve.'
-  closed: '<gradient:#AAAAAA:#555555>Ticket #%id%</gradient> &7foi fechado.'
+  closed: '<gradient:#AAAAAA:#555555>Ticket #%id%</gradient> &7foi fechado. &8(&e%by%&8)'
   not-found: <gradient:#FF5555:#AA0000>Não Encontrado!</gradient> &7O ticket não existe.
   max-tickets: <gradient:#FFAA00:#FF5555>Limite Atingido!</gradient> &7Máximo de tickets abertos atingido.
   created-hint: "&8• &7Tipo: &e%type% &8• &7Prioridade: &e%priority% &8• &7Veja as novidades no Discord."
@@ -141,13 +141,11 @@ help:
   support: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/support <msg> &8- &7Criar ticket'
   stats: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/stats [player] &8- &7Ver estatísticas'
   report: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/report <player> <reason> &8- &7Denunciar jogador'
-  must-verify: <gradient:#FFAA00:#FF5555>Verificação Necessária!</gradient> &7Você deve verificar sua conta Discord para denunciar jogadores. Use &e/verify &7no Discord.
   help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/discordhelp &8- &7Mostrar este menu'
 commands:
   verify: Vincule sua conta do Discord com Minecraft
   support: Crie um ticket de suporte para assistência da equipe
   report: Denuncie um jogador aos moderadores do Discord
-  must-verify: <gradient:#FFAA00:#FF5555>Verificação Necessária!</gradient> &7Você deve verificar sua conta Discord para denunciar jogadores. Use &e/verify &7no Discord.
   discord: Obtenha o link de convite do servidor Discord
   embed: Envie um embed personalizado para o Discord
   announce: Transmita um anúncio para o Discord e no jogo

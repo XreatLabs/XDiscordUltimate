@@ -146,6 +146,10 @@ public class XDiscordSetupCommand implements CommandExecutor {
     }
 
     private void finish(CommandSender sender, String token, String guildId, String channelId) {
+        if (plugin.isConfigBroken()) {
+            say(sender, "&cNothing was saved, because config.yml contains a mistake. Fix it and start the setup again.");
+            return;
+        }
         plugin.getConfig().set("discord.bot-token", token);
         plugin.getConfig().set("discord.guild-id", guildId);
         plugin.getConfig().set("discord.channels.chat", channelId);
@@ -211,7 +215,9 @@ public class XDiscordSetupCommand implements CommandExecutor {
                 T result = request.run();
                 SchedulerCompat.runTask(plugin, () -> done.accept(result));
             } catch (Exception e) {
-                String message = e.getMessage() != null ? e.getMessage() : "Discord could not be reached";
+                // Only these messages are written for users. Others could repeat the token.
+                String message = e instanceof java.io.IOException && e.getMessage() != null
+                    ? e.getMessage() : "Discord could not be reached";
                 SchedulerCompat.runTask(plugin, () -> failed.accept(message));
             }
         });

@@ -185,6 +185,13 @@ public class XDiscordUltimate extends JavaPlugin {
                     return result;
                 });
         }
+        Exception problem = findConfigError();
+        if (problem != null) {
+            // Bukkit reads a broken file as an empty one, which would turn everything off, the login check too
+            getLogger().log(java.util.logging.Level.SEVERE, "config.yml contains a mistake. The running bot was not changed.", problem);
+            return java.util.concurrent.CompletableFuture.failedFuture(
+                new IllegalStateException("config.yml contains a mistake" + errorLine(problem)));
+        }
         stopConsoleAppender();
         stopRoleSync();
         moduleManager.disableModules();
@@ -232,7 +239,11 @@ public class XDiscordUltimate extends JavaPlugin {
 
             com.xreatlabs.xdiscordultimate.modules.serverstatus.ServerStatusModule status =
                 moduleManager.getModule(com.xreatlabs.xdiscordultimate.modules.serverstatus.ServerStatusModule.class);
-            if (status != null && status.isEnabled()) status.showOffline();
+            try {
+                if (status != null && status.isEnabled()) status.showOffline();
+            } catch (RuntimeException | LinkageError e) { // The rest still has to be shut down
+                getLogger().warning("Could not mark the server as offline: " + e);
+            }
 
             Module loggingModule = moduleManager.getModule("server-logging");
             if (loggingModule != null && loggingModule.isEnabled()) {
@@ -308,6 +319,11 @@ public class XDiscordUltimate extends JavaPlugin {
             return;
         }
         super.saveConfig();
+    }
+
+    /** Whether config.yml cannot be read, so that changes cannot be saved either. */
+    public boolean isConfigBroken() {
+        return findConfigError() != null;
     }
 
     private Exception findConfigError() {
@@ -445,7 +461,7 @@ public class XDiscordUltimate extends JavaPlugin {
     }
 
     public String parsePlaceholders(String text, org.bukkit.OfflinePlayer player) {
-        if (!placeholderAPIEnabled || player == null || text == null) {
+        if (!placeholderAPIEnabled || text == null) {
             return text;
         }
         try {

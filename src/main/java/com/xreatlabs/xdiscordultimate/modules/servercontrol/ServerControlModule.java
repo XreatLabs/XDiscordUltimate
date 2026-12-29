@@ -90,6 +90,10 @@ public class ServerControlModule extends Module {
             String[] parts = command.split(" ");
             String baseCommand = parts[0];
 
+            // Commands like !status are answered by the bot itself
+            if (!allowedCommands.contains(baseCommand)
+                && message.startsWith(plugin.getConfig().getString("discord.text-command-prefix", "!"))) return;
+
             if (!isCommandAllowed(baseCommand)) {
                 event.getChannel().sendMessage("❌ Command not allowed: " + baseCommand).queue();
                 return;
@@ -109,9 +113,9 @@ public class ServerControlModule extends Module {
         return console != null && console.isConsoleChannel(channel);
     }
 
-    /** Whether this module answers this user's commands in this channel. */
-    public boolean answers(net.dv8tion.jda.api.entities.channel.Channel channel, String userId) {
-        return isEnabled() && isControlChannel(channel) && plugin.getAdminUtils().canExecuteServerControl(userId);
+    /** Whether this module answers this command of this user in this channel. */
+    public boolean answers(net.dv8tion.jda.api.entities.channel.Channel channel, String userId, String command) {
+        return isEnabled() && allowedCommands.contains(command) && isControlChannel(channel) && plugin.getAdminUtils().canExecuteServerControl(userId);
     }
 
     private boolean isCommandAllowed(String command) {

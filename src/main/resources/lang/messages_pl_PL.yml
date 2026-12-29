@@ -15,7 +15,7 @@ errors:
   verification-failed: <gradient:#FF5555:#AA0000>Weryfikacja Nieudana!</gradient> &7Spróbuj ponownie.
   cooldown: <gradient:#FFAA00:#FF5555>Czas Oczekiwania!</gradient> &7Poczekaj zanim użyjesz ponownie.
   feature-disabled: <gradient:#AAAAAA:#555555>Funkcja Wyłączona!</gradient> &7Ta funkcja jest obecnie wyłączona.
-  discord-not-linked: <gradient:#5555FF:#AA00AA>Wymagany Discord!</gradient> &7Najpierw połącz przez &e/verify &7.
+  discord-not-linked: <gradient:#5555FF:#AA00AA>Wymagany Discord!</gradient> &7Najpierw połącz przez &e/verify&7.
   cannot-report-admin: <gradient:#FF5555:#AA0000>Nie Można Zgłaszać Adminów!</gradient> &7Nie możesz zgłaszać administratorów serwera.
   module-not-available: <gradient:#FF5555:#FFAA00>Moduł Niedostępny!</gradient> &7Ta funkcja jest obecnie niedostępna.
   ticket-create-failed: <gradient:#FF5555:#AA0000>Błąd!</gradient> &7Nie udało się stworzyć ticketu. Spróbuj ponownie.
@@ -63,7 +63,7 @@ verification:
   login-unlinked: "&eTwoje konto Discord zostało odłączone. Dołącz ponownie, aby otrzymać nowy kod."
 tickets:
   created: '<gradient:#55FFFF:#5555FF>Zgłoszenie #%id%</gradient> &7utworzone! Personel wkrótce pomoże.'
-  closed: '<gradient:#AAAAAA:#555555>Zgłoszenie #%id%</gradient> &7zostało zamknięte.'
+  closed: '<gradient:#AAAAAA:#555555>Zgłoszenie #%id%</gradient> &7zostało zamknięte. &8(&e%by%&8)'
   not-found: <gradient:#FF5555:#AA0000>Nie Znaleziono!</gradient> &7Zgłoszenie nie istnieje.
   max-tickets: <gradient:#FFAA00:#FF5555>Osiągnięto Limit!</gradient> &7Osiągnięto maksymalną liczbę otwartych zgłoszeń.
   created-hint: "&8• &7Typ: &e%type% &8• &7Priorytet: &e%priority% &8• &7Sprawdzaj nowości na Discordzie."
@@ -141,13 +141,11 @@ help:
   support: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/support <msg> &8- &7Utwórz zgłoszenie'
   stats: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/stats [player] &8- &7Zobacz statystyki'
   report: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/report <player> <reason> &8- &7Zgłoś gracza'
-  must-verify: <gradient:#FFAA00:#FF5555>Wymagana Weryfikacja!</gradient> &7Musisz zweryfikować konto Discord, aby zgłaszać graczy. Użyj &e/verify &7na Discord.
   help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/discordhelp &8- &7Pokaż to menu'
 commands:
   verify: Połącz swoje konto Discord z Minecraft
   support: Utwórz zgłoszenie wsparcia aby uzyskać pomoc personelu
   report: Zgłoś gracza do moderatorów Discord
-  must-verify: <gradient:#FFAA00:#FF5555>Wymagana Weryfikacja!</gradient> &7Musisz zweryfikować konto Discord, aby zgłaszać graczy. Użyj &e/verify &7na Discord.
   discord: Uzyskaj link zaproszenia do serwera Discord
   embed: Wyślij niestandardowy osadzenie do Discord
   announce: Rozgłoś ogłoszenie do Discord i w grze

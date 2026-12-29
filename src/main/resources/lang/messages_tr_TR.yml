@@ -63,7 +63,7 @@ verification:
   login-unlinked: "&eDiscord hesabının bağlantısı kaldırıldı. Yeni kod almak için tekrar katıl."
 tickets:
   created: '<gradient:#55FFFF:#5555FF>Ticket #%id%</gradient> &7oluşturuldu! Personel yakında yardımcı olacak.'
-  closed: '<gradient:#AAAAAA:#555555>Ticket #%id%</gradient> &7kapatıldı.'
+  closed: '<gradient:#AAAAAA:#555555>Ticket #%id%</gradient> &7kapatıldı. &8(&e%by%&8)'
   not-found: <gradient:#FF5555:#AA0000>Bulunamadı!</gradient> &7Ticket mevcut değil.
   max-tickets: <gradient:#FFAA00:#FF5555>Limit Reached!</gradient> &7Maksimum açık ticket sayısına ulaşıldı.
   created-hint: "&8• &7Tür: &e%type% &8• &7Öncelik: &e%priority% &8• &7Gelişmeler için Discord'a bak."
@@ -141,13 +141,11 @@ help:
   support: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/support <msg> &8- &7Ticket oluştur'
   stats: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/stats [player] &8- &7İstatistikleri gör'
   report: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/report <player> <reason> &8- &7Oyuncu bildir'
-  must-verify: <gradient:#FFAA00:#FF5555>Doğrulama Gerekli!</gradient> &7Oyuncuları bildirmek için Discord hesabınızı doğrulamanız gerekir. Discord'da &e/verify &7kullanın.
   help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/discordhelp &8- &7Bu menüyü göster'
 commands:
   verify: Discord hesabınızı Minecraft ile bağlayın
   support: Personel yardımı için destek ticketi oluşturun
   report: Oyuncuyu Discord moderatörlerine bildirin
-  must-verify: <gradient:#FFAA00:#FF5555>Doğrulama Gerekli!</gradient> &7Oyuncuları bildirmek için Discord hesabınızı doğrulamanız gerekir. Discord'da &e/verify &7kullanın.
   discord: Discord sunucu davet bağlantısını alın
   embed: Discord'a özel gömülü mesaj gönderin
   announce: Discord'a ve oyuna duyuru yayınlayın

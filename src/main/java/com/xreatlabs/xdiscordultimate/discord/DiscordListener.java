@@ -106,21 +106,25 @@ public class DiscordListener implements EventListener {
 
         String message = event.getMessage().getContentDisplay().trim();
         String prefix = plugin.getConfig().getString("discord.text-command-prefix", "!");
-        if (message.startsWith(prefix) && !isAnsweredByConsole(event)) {
+        if (message.startsWith(prefix) && !isAnsweredByConsole(event, commandName(message, prefix))) {
             handleBotCommand(event, prefix);
         }
     }
 
     /** Console channels answer commands themselves, so nobody gets two replies. */
-    private boolean isAnsweredByConsole(MessageReceivedEvent event) {
+    private boolean isAnsweredByConsole(MessageReceivedEvent event, String command) {
         String userId = event.getAuthor().getId();
         com.xreatlabs.xdiscordultimate.modules.botconsole.BotConsoleModule console = plugin.getModuleManager()
             .getModule(com.xreatlabs.xdiscordultimate.modules.botconsole.BotConsoleModule.class);
-        if (console != null && console.isConsoleChannel(event.getChannel())
+        if (console != null && console.isConsoleChannel(event.getChannel()) && com.xreatlabs.xdiscordultimate.modules.botconsole.BotConsoleModule.handles(command)
             && plugin.getAdminUtils().isTrustedAdmin(userId)) return true;
         com.xreatlabs.xdiscordultimate.modules.servercontrol.ServerControlModule control = plugin.getModuleManager()
             .getModule(com.xreatlabs.xdiscordultimate.modules.servercontrol.ServerControlModule.class);
-        return control != null && control.answers(event.getChannel(), userId);
+        return control != null && control.answers(event.getChannel(), userId, command);
+    }
+
+    private static String commandName(String message, String prefix) {
+        return message.substring(prefix.length()).trim().split("\\s+", 2)[0].toLowerCase();
     }
 
     private void handleDirectMessage(MessageReceivedEvent event) {
@@ -243,19 +247,7 @@ public class DiscordListener implements EventListener {
     }
 
     private boolean canAnnounce(Member member) {
-        List<String> adminIds = plugin.getConfig().getStringList("adminIDs");
-        if (adminIds.contains(member.getId())) return true;
-
-        List<String> allowedRoles = plugin.getConfig().getStringList("announcements.allowed-roles");
-        List<String> announceRoles = (allowedRoles == null || allowedRoles.isEmpty())
-            ? Arrays.asList("admin", "moderator", "staff") : allowedRoles;
-
-        return member.getRoles().stream().anyMatch(role -> {
-            String roleName = role.getName().toLowerCase();
-            String roleId = role.getId();
-            return announceRoles.stream().anyMatch(allowed ->
-                allowed.equalsIgnoreCase(roleName) || allowed.equals(roleId));
-        });
+        return AnnouncementModule.mayAnnounce(plugin.getConfig(), member);
     }
 
     private void onGuildMemberJoin(GuildMemberJoinEvent event) {
@@ -403,9 +395,7 @@ public class DiscordListener implements EventListener {
         }
 
         announcementModule.makeAnnouncement(null, title, message);
-        event.reply("Announcement sent to all players!\n**Title:** " + title + "\n**Message:** " + message)
-            .setEphemeral(true)
-            .queue();
+        event.reply("Announcement sent to all players!").setEphemeral(true).queue();
     }
 
     private EmbedBuilder buildHelpEmbed(JDA jda) {

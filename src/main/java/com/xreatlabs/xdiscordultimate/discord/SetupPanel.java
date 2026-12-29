@@ -228,6 +228,7 @@ public class SetupPanel extends ListenerAdapter {
         SchedulerCompat.runTask(plugin, () -> {
             String message = done;
             try {
+                if (plugin.isConfigBroken()) throw new IllegalStateException("config.yml contains a mistake. Look in the console.");
                 change.run();
                 plugin.saveConfig();
                 plugin.reload();

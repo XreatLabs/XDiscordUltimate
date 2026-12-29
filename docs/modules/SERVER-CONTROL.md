@@ -16,7 +16,7 @@ Keys under `features.server-control`:
 | `allowed-commands.list` | `true` | Allow `list`. |
 | `channel` | `"bot-console"` | Control channel, ID (preferred) or name. |
 | `require-role` | `true` | Require the control role in addition to admin IDs. |
-| `control-role` | `"Server Admin"` | Role ID or name checked when `require-role` is true. |
+| `control-role` | `"Server Admin"` | Role ID or name checked when `require-role` is true. Use the ID: a name that several roles have is refused. |
 
 When the control channel is also the chat bridge channel, messages need the `!` or `/` prefix; other messages are treated as chat.
 

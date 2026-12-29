@@ -2,7 +2,7 @@
 
 The most comprehensive Discord integration plugin for Minecraft servers. Features modern slash commands, chat bridge, verification system, tickets, moderation, and much more.
 
-![Version](https://img.shields.io/badge/version-1.5.0-blue)
+![Version](https://img.shields.io/badge/version-1.6.0-blue)
 ![Minecraft](https://img.shields.io/badge/minecraft-1.16.5+-green)
 ![Java](https://img.shields.io/badge/java-17+-orange)
 ![Discord](https://img.shields.io/badge/discord-JDA_5.0-7289da)
@@ -17,6 +17,60 @@ The most comprehensive Discord integration plugin for Minecraft servers. Feature
 - [SpigotMC](https://www.spigotmc.org/resources/xdiscordultimate.127923/)
 - [Modrinth](https://modrinth.com/plugin/xdiscordultimate)
 - [GitHub Releases](https://github.com/XreatLabs/XDiscordUltimate/releases)
+
+## What's New in 1.6.0
+
+**Tickets**
+
+- **One panel** - the panel is sent once and edited after every restart. The bot now remembers its message, finds it again if the ID is lost, and removes the extra panels that older versions left behind.
+- **Your own texts** - every message about tickets in Discord can be changed in config.yml, with color, author, image, fields and footer. The panel and the message in a ticket have the same options.
+- **Buttons** - choose label, emoji and style, hide the ones you do not need, use emojis of your server, and add link buttons. A panel shows up to 25 ticket types.
+- **Ticket types** - several support roles, roles that are required or blocked, and own limits, cooldown, priority, channel names and questions with a minimum length or one line.
+- **Claiming and closing** - only the claimer can write (`claim-lock`), other channel names for claimed and closed tickets, and a category for closed ones.
+- **PlaceholderAPI** - show the balance or rank of the player in the ticket.
+
+**Stats**
+
+- **PlaceholderAPI lines** - a line can show any placeholder, such as `%vault_eco_balance_formatted%`. They work in Minecraft, in Discord, on the card and in the player list.
+- **Minecraft statistics** - add lines such as diamonds mined or zombies killed, with ranks and top lists.
+- **Layout** - change the order, write the whole message yourself, and choose units, playtime format and what an empty value shows.
+
+**Messages**
+
+- **Formatting** - bold and other formats work inside gradients, gradients can have more than two colors, closing a tag brings back the color before it, and emojis, Hindi and Thai are no longer broken by gradients.
+- **Languages** - English has the same style as the other languages, all languages use the same placeholders, and commands answer in the language of the player.
+
+**Changed:** after a gradient the text goes back to the color before it. Before, the last color of the gradient continued.
+
+## What's New in 1.5.1
+
+Fixes for problems found in a review of 1.4 and 1.5.
+
+**Security**
+
+- **Role sync and server control** - a role given by ID only matches that role. When several Discord roles share a configured name, none of them counts and the console asks for the ID. Before, somebody with Manage Roles could create a role with the same name and get the rank or the server commands.
+- **Tickets** - transcripts are no longer uploaded to the channel with the ticket panel, where everybody could read them. The old default used one channel for both. Only support staff can change the buttons of a ticket.
+- **Setup** - a bot token with an invisible character is no longer repeated in the error message.
+- **Admin alerts** - IP addresses in commands such as `/ban-ip`, passwords and private messages are hidden.
+- **Announcements** - a list of allowed roles from before 1.5 works again.
+- **Linking to join** - the console warns when the server runs in offline mode, where players can join with any name.
+
+**Fixed**
+
+- **Updating from 1.3** - features that were missing from an old config.yml stay off. 1.4 and 1.5 turned them on.
+- **Broken config.yml** - reconnecting the bot no longer turns off all features, and the setup says when it could not save.
+- **Role sync** - with `both`, a role given in Discord is no longer taken away at once. A missing role no longer removes the group from players, and one role above the bot no longer stops the others.
+- **Linking another account** - the account that was linked before loses its verified group or role.
+- **Tickets** - work without the Administrator permission, several panels fit in one channel, long subjects and close reasons work, and open tickets follow changed settings.
+- **Announcements** - set times are sent once when the clocks change, one failing announcement does not stop the others, and Discord announcement channels work.
+- **Role menus** - a dropdown can be used again right away, and changes no longer undo other role changes.
+- **Server status and stats** - work on Java without fonts and without the Attach Files permission. The winners of the week are posted once.
+- **Console channel** - `!status`, `!stats`, `!announce` and `!ticket` work there, and long player and plugin lists are cut instead of failing. Vanished players are only shown to admins.
+- **Voice channel name** - no longer shows old numbers after many changes.
+- **`/discordhelp`** - closing the menu no longer locks the inventory.
+- **Lag** - unlinking and the Discord placeholders no longer wait for the database or Discord on the server thread.
+
+**Please check after updating:** if you updated an old server to 1.4 or 1.5, look in config.yml for features you never turned on. If `transcript-channel` and `ticket-panel-channel` are the same, set a private `transcript-channel` and delete the transcripts that were posted.
 
 ## What's New in 1.5.0
 
@@ -115,8 +169,8 @@ discord:
 ## Building from source
 
 ```bash
-./gradlew test shadowJar   # release jar:     build/libs/XDiscordUltimate-1.5.0.jar
-./gradlew shadowJar -Pdev  # development jar: build/libs/XDiscordUltimate-1.5.0-DEV.jar
+./gradlew test shadowJar   # release jar:     build/libs/XDiscordUltimate-1.6.0.jar
+./gradlew shadowJar -Pdev  # development jar: build/libs/XDiscordUltimate-1.6.0-DEV.jar
 ```
 
 The `-Pdev` flag appends a `-DEV` suffix to the plugin version so development builds are easy to tell apart from releases. Requires JDK 17 or newer.

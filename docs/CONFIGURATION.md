@@ -72,13 +72,15 @@ Notable module keys:
 | `verification.one-time-only` / `kick-after-minutes` / `whitelist-mode` | Verification behavior |
 | `tickets.ticket-panel-channel` / `ticket-category` / `support-role` | Where the panel lives and who handles tickets |
 | `tickets.max-open-tickets` / `creation-cooldown-seconds` / `auto-close-hours` | Limits and lifecycle |
+| `tickets.panel` / `welcome` / `buttons` / `messages` | What the bot shows, see [TICKETS.md](modules/TICKETS.md) |
 | `moderation.auto-moderate` / `filter-words` / `report-cooldown-minutes` | Filter and reports |
 | `moderation.sync-bans` / `sync-kicks` / `sync-mutes` / `muted-role` | Discord/Minecraft moderation sync |
 | `server-control.allowed-commands` | Per-command allow flags (`restart`, `stop`, `kick`, `tps`, `list`) |
 | `server-control.channel` | Control channel ID or name |
 | `server-control.require-role` / `control-role` | Discord role gate for server control |
 | `admin-alerts.tps-threshold` / `ram-threshold` / `check-interval` / `cooldown-minutes` / `alerts.*` | Alert thresholds, repeats and switches |
-| `player-stats.lines` | Enable/rename each stat line by id (kills, playtime, and so on) |
+| `player-stats.lines` | Enable, rename and format each stat line, or add your own from PlaceholderAPI or a Minecraft statistic |
+| `player-stats.minecraft` / `embed` / `tab` | What `/stats` looks like in Minecraft, in Discord and in the player list |
 | `player-stats.snapshots.auto-reset` / `top-cache-minutes` | Snapshot resets and leaderboard cache refresh |
 | `server-status.channel-id` / `update-interval` | Status embed target and cadence |
 | `leaderboard.channel-id` / `top-players` / `default-type` | Leaderboard message settings |
@@ -125,7 +127,7 @@ Player-facing text lives in `lang/messages_<locale>.yml`; see [MESSAGES.md](MESS
 |-----|-------------|
 | `vault-reward.enabled` / `amount` | Vault economy reward on successful verification |
 | `luckperms-role-sync.enabled` / `mappings` | Keep LuckPerms groups and Discord roles (ID or name) the same |
-| `luckperms-role-sync.direction` | `minecraft-to-discord`, `discord-to-minecraft` or `both`. With the last two, everyone who can give a mapped role in Discord can give the Minecraft rank |
+| `luckperms-role-sync.direction` | `minecraft-to-discord`, `discord-to-minecraft` or `both`. With the last two, everyone who can give a mapped role in Discord can give the Minecraft rank. A role name that several roles have is refused, so use IDs |
 
 ## advanced
 

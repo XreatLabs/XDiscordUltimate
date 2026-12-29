@@ -1,5 +1,6 @@
 package com.xreatlabs.xdiscordultimate.modules.tickets;
 
+import java.util.Map;
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
 import com.xreatlabs.xdiscordultimate.utils.EmbedUtils;
 import net.dv8tion.jda.api.EmbedBuilder;
@@ -10,7 +11,6 @@ import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -96,16 +96,15 @@ class TicketTranscripts {
             module.trace("Transcript channel '" + target + "' not found - skipping the upload");
             return;
         }
-        EmbedBuilder summary = new EmbedBuilder()
-            .setColor(EmbedUtils.BRAND_PRIMARY)
-            .setTitle("Ticket #" + ticket.id + " Transcript")
-            .setDescription("Closed by: **" + closedBy + "**")
-            .addField("Subject", ticket.subject, false)
-            .addField("Minecraft", ticket.minecraftName, true)
-            .addField("Priority", ticket.priority != null ? ticket.priority.label : "MEDIUM", true)
-            .addField("Claimed By", ticket.claimedBy != null ? ticket.claimedBy : "Nobody", true)
-            .setFooter("XDiscordUltimate Tickets", null)
-            .setTimestamp(Instant.now());
+        if (module.panels.isPanelChannel(channel.getId())) {
+            module.warn("The transcript of ticket #" + ticket.id + " was only saved on the server: '" + target
+                + "' also holds the ticket panel, where everybody could read it. Set another 'transcript-channel'.");
+            return;
+        }
+        Map<String, String> values = module.placeholders(ticket);
+        values.put("%by%", closedBy);
+        values.put("%reason%", ticket.closeReason);
+        EmbedBuilder summary = module.texts.embed("transcript", EmbedUtils.BRAND_PRIMARY, values);
         channel.sendMessageEmbeds(summary.build())
             .addFiles(net.dv8tion.jda.api.utils.FileUpload.fromData(file))
             .queue(

@@ -26,6 +26,12 @@ public final class CommandLogFilter {
     private static final Pattern CONSOLE_LINE = Pattern.compile(
         "(issued server command: )/?(\\S+)(.*)", Pattern.DOTALL);
 
+    private static final Pattern IP_ADDRESS = Pattern.compile(
+        "(?<![\\w.])\\d{1,3}(?:\\.\\d{1,3}){3}(?![\\w.]*\\w)"
+            + "|(?<![\\w:])(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}(?![\\w:])"
+            + "|(?<![\\w:])(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?(?![\\w:])",
+        Pattern.CASE_INSENSITIVE);
+
     private CommandLogFilter() {
     }
 
@@ -61,6 +67,11 @@ public final class CommandLogFilter {
      */
     public static String redact(String command) {
         return isPrivate(command) ? baseCommand(command) + " [hidden]" : command;
+    }
+
+    /** Replace IP addresses, for commands such as /ban-ip. */
+    public static String withoutAddresses(String text) {
+        return IP_ADDRESS.matcher(text).replaceAll("[IP address]");
     }
 
     /**

@@ -152,11 +152,26 @@ features:
     enabled: false
     ticket-category: "Support Tickets"
     # Channel where the ticket panel lives (name or channel ID)
-    ticket-panel-channel: "ticket-logs"
-    # Channel where transcripts are uploaded (name or channel ID)
+    ticket-panel-channel: "create-ticket"
+    # Channel where transcripts are uploaded (name or channel ID). Use a private channel, not the panel channel.
     transcript-channel: "ticket-logs"
-    # Role ID (preferred) or role name of the ticket support staff
+    # Role ID (preferred) or role name of the ticket support staff. Use a list for more roles:
+    # support-role: ["Support", "Moderator"]. The other role options below can be lists too.
     support-role: "Support"
+    # Ping the support role in a new ticket
+    ping-support: true
+    # More roles to ping in a new ticket
+    ping-role: ""
+    # The message with the pings. Placeholders: %roles% and all ticket placeholders (see "welcome")
+    ping-message: "%roles% - New ticket created! (%priority%)"
+    # Members need one of these roles to open a ticket ("" = everybody)
+    required-role: ""
+    # Members with one of these roles cannot open tickets
+    blocked-role: ""
+    # Priority of a new ticket: LOW, MEDIUM, HIGH or URGENT
+    default-priority: MEDIUM
+    # Only the staff member who claimed a ticket can write in it, the other staff can read it
+    claim-lock: false
     max-open-tickets: 3
     auto-close-hours: 48
     auto-close-warning-enabled: true
@@ -183,14 +198,33 @@ features:
     #  report: 1
     #  support: 5
 
-    # Format of the ticket channel name. Placeholders: %id%, %type%, %minecraft%, %user%, %subject%, %priority%
+    # Format of the ticket channel name. All ticket placeholders work here (see "welcome")
     channel-name-format: "ticket-%id%"
-    # Format of the ticket channel topic. Same placeholders as above,
-    # plus %status% is appended automatically when claimed.
+    # Other names for claimed and closed tickets, such as "claimed-%id%" ("" = keep the name).
+    # Discord allows only 2 new names in 10 minutes for a channel, after that it takes a while.
+    claimed-channel-name-format: ""
+    closed-channel-name-format: ""
+    # Move closed tickets to this category (name or ID). Only with close-delete-delay-seconds: 0
+    closed-category: ""
+    # Format of the ticket channel topic. The status is added at the end when somebody claimed the
+    # ticket, unless the format has %status% or %claimed_by%.
     channel-topic-format: "Support ticket for %user% | MC: %minecraft% | Priority: %priority% | Type: %type%"
 
-    # The panel message is edited in place on restart
+    # Title of the popup with the questions of a ticket type
+    questions-title: "New %type% Ticket"
+
+    # The menu of /support in Minecraft
+    menu:
+      title: "&8Create a ticket"
+      item-name: "&f%emoji% %type%"
+      # Shown for types without a description
+      item-text: "Click to create this ticket"
+
+    # The message people open tickets from. It is sent once and edited after that, also after a restart.
+    # Placeholders of PlaceholderAPI that need no player work too.
     panel:
+      # Normal text above the embed, for example to ping a role
+      content: ""
       title: "Support Tickets"
       # Placeholders: %max_tickets%, %auto_close_hours%, %support_role%, %category%, %enabled%
       description: |-
@@ -200,21 +234,37 @@ features:
         • Tickets close after %auto_close_hours% hours of inactivity
         • Be respectful to support staff
       color: "#007BFF"
+      # Link behind the title
+      url: ""
+      # Small line above the title
+      author: ""
+      author-icon: ""
+      author-url: ""
       footer: "XDiscordUltimate Tickets"
+      footer-icon: ""
       image: ""
       thumbnail: ""
+      # Show the time of the last update
+      timestamp: true
+      # More blocks of text, such as: fields: [{name: "Opening hours", value: "9:00 - 17:00", inline: true}]
+      fields: []
       button-label: "Create Ticket"
       button-emoji: "🎫"
       button-style: "PRIMARY"
-      # Panel layout: buttons (one per type, max 5) or dropdown (select menu, up to 25 types)
+      # Panel layout: buttons (one per type) or dropdown (select menu). Both show up to 25 types
       mode: buttons
+      # 1 to 5
+      buttons-per-row: 5
       # Text shown in the dropdown until a type is picked
       select-placeholder: "Select a ticket type"
 
     # Default welcome embed posted inside each ticket channel
-    # Placeholders: %id%, %user%, %minecraft%, %subject%, %priority%, %priority_emoji%,
-    #              %type%, %claimed_by%, %created%, %description%
+    # Ticket placeholders: %id%, %user%, %user_name%, %user_id%, %user_avatar%, %minecraft%, %subject%,
+    #              %priority%, %priority_emoji%, %type%, %type_emoji%, %status%, %claimed_by%, %created%,
+    #              %duration%, %participants%, %description%, %answer_1% to %answer_5%
+    # Placeholders of PlaceholderAPI show the values of the player who opened the ticket.
     welcome:
+      content: ""
       title: "Ticket #%id% - %priority%"
       description: |-
         Welcome %user%!
@@ -228,16 +278,236 @@ features:
         Please describe your issue in detail.
       # Leave empty to color the embed by ticket priority
       color: ""
+      url: ""
+      author: ""
+      author-icon: ""
+      author-url: ""
       footer: "XDiscordUltimate Tickets"
+      footer-icon: ""
       thumbnail: "https://minotar.net/helm/%minecraft%/64.png"
+      image: ""
+      timestamp: true
+      # For example: fields: [{name: "Balance", value: "%vault_eco_balance_formatted%", inline: true}]
+      fields: []
+      # Pin the message in the channel
+      pin: false
       show-info-field: true
+      info-title: "Ticket Information"
+      # A line whose placeholders are all empty is left out
+      info-text: |-
+        Created: %created%
+        Status: %status%
+        Priority: %priority_emoji% %priority%
+        Participants: %participants%
+      # The answers to the questions of the ticket type
+      show-answers: true
+      answers-title: "Form Answers"
+      # What %status% and %claimed_by% show
+      status-open: "Open"
+      status-claimed: "Claimed by %claimed_by%"
+      nobody: "Nobody"
 
-    # Labels for the ticket action buttons
+    # The buttons in a ticket. Styles: PRIMARY (blue), SECONDARY (gray), SUCCESS (green), DANGER (red).
+    # Emojis of your server work as "<:name:id>". A label can be "" when the button has an emoji.
     buttons:
+      close-enabled: true
       close-label: "Close Ticket"
       close-emoji: "🔒"
+      close-style: DANGER
+      claim-enabled: true
       claim-label: "Claim Ticket"
       claim-emoji: "✋"
+      claim-style: SECONDARY
+      # Replaces the claim button in a claimed ticket
+      release-label: "Release Ticket"
+      release-emoji: "✋"
+      release-style: SECONDARY
+      reopen-enabled: true
+      reopen-label: "Reopen"
+      reopen-emoji: ""
+      reopen-style: SUCCESS
+      # The two buttons of the question before closing
+      confirm-close-label: "Close"
+      confirm-close-emoji: ""
+      confirm-close-style: DANGER
+      close-reason-label: "Close with reason"
+      close-reason-emoji: ""
+      close-reason-style: SECONDARY
+      # Links in every ticket, such as: links: [{label: "Rules", url: "https://example.com/rules", emoji: "📜"}]
+      links: []
+
+    # Everything the bot says about tickets in Discord. Each message can also have a color, author,
+    # author-icon, footer, footer-icon, image, thumbnail, fields and timestamp, like the panel above.
+    # Messages about a ticket know the ticket placeholders. A line whose placeholders are all empty is left out.
+    messages:
+      creating:
+        title: "Creating Ticket"
+        description: "Your support ticket is being created..."
+      not-verified:
+        title: "Verification Required"
+        description: "You must verify your Minecraft account first. Use `/verify` in-game."
+      check-failed:
+        title: "Verification Check Failed"
+        description: "An error occurred while checking your verification status."
+      limit-reached:
+        title: "Limit Reached"
+        description: "You have reached the maximum number of open tickets (%max%)."
+      type-limit-reached:
+        title: "Limit Reached"
+        description: "You already have the maximum number of open '%type%' tickets (%max%)."
+      cooldown:
+        title: "Limit Reached"
+        description: "Please wait %seconds% more second(s) before creating another ticket."
+      role-required:
+        title: "Role Required"
+        description: "You need one of these roles to open a '%type%' ticket: %roles%"
+      role-blocked:
+        title: "Not Allowed"
+        description: "You cannot open '%type%' tickets."
+      create-failed:
+        title: "Ticket Not Created"
+        description: "The ticket could not be saved. Please try again."
+      channel-failed:
+        title: "Ticket Not Created"
+        description: "The ticket channel could not be created. Please contact an administrator."
+      # The question before closing, when the channel is deleted afterwards
+      close-question:
+        title: "Close this ticket?"
+        description: "The channel is deleted after closing."
+      # The same question when the channel is kept
+      close-question-keep:
+        title: "Close this ticket?"
+        description: "It can be reopened later."
+      # The popup for the reason: its title and the name of the text box
+      close-reason:
+        title: "Close ticket"
+        description: "Reason"
+      closing:
+        title: "Closing Ticket"
+        description: "This ticket will be closed shortly."
+      close-denied:
+        title: "Permission Denied"
+        description: "Only the ticket creator or support staff may close this ticket."
+      not-closed:
+        title: "Not Closed"
+        description: "This ticket is already closed, or you may not close it."
+      # Extra placeholders: %by%, %reason%, %deleted%
+      closed:
+        title: "Ticket Closed"
+        description: |-
+          This ticket has been closed by **%by%**.
+          **Reason:** %reason%
+          This channel is deleted %deleted%.
+        footer: "XDiscordUltimate Tickets"
+        fields:
+          - {name: "Ticket ID", value: "%id%", inline: true}
+          - {name: "Priority", value: "%priority%", inline: true}
+          - {name: "Duration", value: "%duration%", inline: true}
+          - {name: "Claimed By", value: "%claimed_by%", inline: true}
+      nothing-to-reopen:
+        title: "Nothing to Reopen"
+        description: "There is no closed ticket in this channel."
+      reopen-denied:
+        title: "Permission Denied"
+        description: "Only the ticket creator or support staff may reopen this ticket."
+      reopened:
+        title: "Ticket Reopened"
+        description: "%member% reopened this ticket."
+      claimed:
+        title: "Ticket Claimed"
+        description: "You have claimed this ticket."
+      already-claimed:
+        title: "Already Claimed"
+        description: "This ticket is already claimed by %claimed_by%."
+      claim-denied:
+        title: "Permission Denied"
+        description: "Only support staff can claim tickets."
+      released:
+        title: "Ticket Released"
+        description: "This ticket can be claimed by someone else now."
+      not-claimed:
+        title: "Not Claimed"
+        description: "Nobody has claimed this ticket."
+      release-denied:
+        title: "Permission Denied"
+        description: "Only %claimed_by% can hand this ticket back."
+      priority-changed:
+        title: "Priority Updated"
+        description: "Ticket #%id% is now %priority%."
+      priority-denied:
+        title: "Permission Denied"
+        description: "Only the ticket creator or support staff may change this ticket's priority."
+      title-changed:
+        title: "Title Updated"
+        description: "Ticket title changed from **%old%** to **%subject%**."
+      description-changed:
+        title: "Description Updated"
+        description: "Ticket description has been updated."
+      edit-denied:
+        title: "Permission Denied"
+        description: "Only the ticket creator or support staff may edit this ticket."
+      staff-only:
+        title: "Permission Denied"
+        description: "Only support staff can use this."
+      member-added:
+        title: "Member Added"
+        description: "%member% was added to the ticket."
+      member-removed:
+        title: "Member Removed"
+        description: "%member% was removed from the ticket."
+      member-already-added:
+        title: "Already Added"
+        description: "%member% is already part of this ticket."
+      member-not-added:
+        title: "Not A Participant"
+        description: "%member% is not part of this ticket."
+      member-is-creator:
+        title: "Invalid Member"
+        description: "The ticket creator is already part of this ticket."
+      member-not-found:
+        title: "Member Not Found"
+        description: "That member could not be found in this server."
+      not-a-ticket:
+        title: "Not a Ticket Channel"
+        description: "This only works inside an open ticket."
+      not-active:
+        title: "Ticket Not Found"
+        description: "This ticket is no longer active."
+      not-open:
+        title: "Not an Open Ticket"
+        description: "This ticket is already closed."
+      panel-channel:
+        title: "Ticket Panel"
+        description: "This is the ticket panel channel. Open a ticket with the panel first, then use this command inside the ticket channel."
+      # Extra placeholders: %minutes%, %hours%
+      auto-close-warning:
+        title: "Auto-close Warning"
+        description: "This ticket will be automatically closed in approximately **%minutes% minute(s)** due to inactivity."
+        footer: "Reply in this channel to reset the inactivity timer"
+        fields:
+          - {name: "Ticket", value: "#%id%", inline: true}
+          - {name: "Inactive Limit", value: "%hours% hours", inline: true}
+      # The question sent to the creator of a closed ticket. Extra placeholders: %reason%, %server%
+      feedback:
+        title: "Ticket Feedback"
+        description: |-
+          Ticket #%id% was closed.
+          **Reason:** %reason%
+
+          How was the support you received? Rate it from 1 (poor) to 5 (great).
+      feedback-thanks:
+        title: "Thanks!"
+        description: "You rated ticket #%id% %stars%/5."
+      # Posted together with the transcript. Extra placeholders: %by%, %reason%
+      transcript:
+        title: "Ticket #%id% Transcript"
+        description: "Closed by: **%by%**"
+        footer: "XDiscordUltimate Tickets"
+        fields:
+          - {name: "Subject", value: "%subject%", inline: false}
+          - {name: "Minecraft", value: "%minecraft%", inline: true}
+          - {name: "Priority", value: "%priority%", inline: true}
+          - {name: "Claimed By", value: "%claimed_by%", inline: true}
 
     # Priority display customization (keys: LOW, MEDIUM, HIGH, URGENT)
     priorities:
@@ -258,8 +528,8 @@ features:
         emoji: "🔴"
         color: "#E53935"
 
-    # Optional ticket types. When configured, the panel shows one button per type
-    # (max 5) and each type can use its own category, support role and embed text.
+    # Optional ticket types. When configured, the panel shows one button or option per type, and each
+    # type can have its own settings. What a type does not set is taken from the settings above.
     # Uncomment to enable. If not set, a single default button is used.
     #types:
     #  support:
@@ -285,10 +555,17 @@ features:
     #    transcript-channel: ""
     #    # Auto-close override in hours (0 = use auto-close-hours above)
     #    auto-close-hours: 0
-    #    # Up to 5 questions asked in a popup before the ticket is created
+    #    # Up to 5 questions asked in a popup before the ticket is created. A question is a text, or
+    #    # has settings: style is short or paragraph, label is the short name above the text box
     #    questions:
     #      - "What do you need help with?"
-    #      - "Which version are you on?"
+    #      - question: "Which version are you on?"
+    #        label: "Version"
+    #        placeholder: "1.21.11"
+    #        required: true
+    #        style: short
+    #        min-length: 3
+    #        max-length: 20
     #  report:
     #    label: "Report a Player"
     #    emoji: "🚨"
@@ -297,6 +574,13 @@ features:
     #    category: "Reports"
     #    support-role: "Moderator"
     #    channel-name-format: "report-%id%"
+    #    # These also work in a type: ping-message, required-role, blocked-role, default-priority,
+    #    # max-open-tickets, creation-cooldown-seconds, close-delete-delay-seconds, channel-topic-format,
+    #    # claimed-channel-name-format, closed-channel-name-format and closed-category
+    #    required-role: ["Member"]
+    #    default-priority: HIGH
+    #    max-open-tickets: 1
+    #    # A "welcome" section takes everything the welcome section above has, such as image or fields
     #    welcome-title: "Report #%id%"
     #    welcome-description: |-
     #      Thanks for the report, %user%.
@@ -304,11 +588,11 @@ features:
     #    color: "#E53935"
 
     # Optional multiple panels. Each panel posts its own message in its own
-    # channel and can show a subset of the types above. When absent, a single
-    # "default" panel using the panel section above is used.
+    # channel and can show a subset of the types above. A panel takes everything the panel section
+    # above has. When absent, a single "default" panel using the panel section above is used.
     #panels:
     #  support:
-    #    channel: "ticket-logs"
+    #    channel: "create-ticket"
     #    mode: dropdown
     #    description: "Pick a category below to open a ticket."
     #    select-placeholder: "Select a ticket type"
@@ -316,7 +600,7 @@ features:
     #      - support
     #      - report
     #  reports:
-    #    channel: "report-logs"
+    #    channel: "report-player"
     #    mode: buttons
     #    title: "Player Reports"
     #    types:
@@ -419,16 +703,33 @@ features:
 
   player-stats:
     enabled: true
-    # Parse PlaceholderAPI placeholders (e.g. %player_name%) in stats text
+    # Placeholders of PlaceholderAPI (e.g. %player_name%) work in all stats texts, and a line can take
+    # its value from one, see "lines" below
     use-placeholderapi: true
     thousands-separator: true
+    thousands-symbol: ","
     kd-decimals: 2
-    # auto = "2d 3h 4m", clock = "51:04", hours = "51.07h", minutes = "3064m"
+    # auto = "2d 3h 4m", clock = "51:04", hours = "51.07h", minutes = "3064m", or your own
+    # pattern such as "{d} days {h} hours {m} minutes"
     playtime-format: "auto"
+    # auto, blocks, m, km or miles
+    distance-unit: auto
+    # Shown when there is no value, for example because a placeholder is not known
+    empty-value: "N/A"
+    # Leave out lines without a value
+    hide-empty: false
 
     # Show the player's rank on the server next to each value ("123 (#12)")
     show-rank: true
     rank-format: "%value% (#%rank%)"
+
+    # Text above and below the player list (tab). Everything of the layout below works here, and
+    # %rank% is the rank in kills
+    tab:
+      enabled: false
+      header: "&b%player%"
+      footer: "&7Kills: &f%kills% &8| &7Playtime: &f%playtime%"
+      update-seconds: 30
 
     # Minutes between leaderboard cache refreshes
     # Powers %xdiscord_stats_top_<stat>_<n>% and %xdiscord_stats_top_<stat>_<n>_name%
@@ -446,23 +747,74 @@ features:
       channel: ""
       stats: [playtime, mob-kills, blocks-broken, blocks-placed]
       top: 3
+      title: "🏆 Winners of the week"
+      # "" = the color of the embed below
+      color: ""
 
-    # Discord /stats embed
+    # /stats in Minecraft. The texts of the built-in lines are in the language files.
+    minecraft:
+      # Show the rank next to each value like in Discord
+      show-rank: false
+      # Text of the lines you add yourself
+      custom-line: "&8▸ &7%label%&8: &f%value%"
+      # Write the whole message yourself. Every line has %<id>%, %<id>_label% and %<id>_rank%, such as:
+      # layout:
+      #   - "&6&l%player% &7(%vault_rank%&7)"
+      #   - "&7Kills: &f%kills% &8(#%kills_rank%) &7Deaths: &f%deaths%"
+      layout: []
+
+    # Discord /stats embed. The texts can use %player%, %uuid%, the same placeholders as the layout
+    # above and PlaceholderAPI.
     embed:
       # fields = text, card = a picture with the player's head
       style: "fields"
       title: "📊 %player%'s Stats"
+      # Link behind the title
+      url: ""
+      description: ""
       color: "#00AAFF"
+      author: ""
+      author-icon: ""
+      author-url: ""
       footer: "XDiscordUltimate • Player Stats"
-      # Placeholders: %player%, %uuid%
+      footer-icon: ""
       thumbnail: "https://minotar.net/helm/%uuid%/64.png"
+      image: ""
+      # Show the lines below as fields. Turn it off to write everything in the description
+      show-stats: true
       inline-fields: true
       timestamp: true
+      # More fields, such as: fields: [{name: "Rank", value: "%vault_rank%", inline: true}]
+      fields: []
+
+    # Lines to show first, in this order. The others follow. For example: order: [playtime, balance, kills]
+    order: []
 
     # Toggle and rename each stat line (also used as Discord field names).
     # Supported ids: kills, deaths, kd-ratio, mob-kills, playtime, blocks-broken,
     # blocks-placed, damage-dealt, damage-taken, distance-walked, jumps,
     # fish-caught, items-crafted, advancements
+    # Every line can also have:
+    #   placeholder: show the value of a PlaceholderAPI placeholder instead
+    #   statistic: show a statistic of Minecraft instead, with a material or entity if it needs one
+    #              (https://hub.spigotmc.org/javadocs/spigot/org/bukkit/Statistic.html)
+    #   unit: number, time (value in ticks) or distance (value in centimeters)
+    #   format: text around the value, such as "$%value%"
+    #   message: the line in Minecraft, such as "&8▸ &6%label%&8: &e%value%"
+    #   inline: true or false, for the field in Discord
+    #   rank: false hides the rank. Lines with a placeholder have no rank and no top list
+    # Add your own lines with any other id. They work everywhere, also as %xdiscord_stats_<id>%:
+    #  balance:
+    #    label: "💰 Balance"
+    #    placeholder: "%vault_eco_balance_formatted%"
+    #  diamonds:
+    #    label: "💎 Diamonds Mined"
+    #    statistic: MINE_BLOCK
+    #    material: DIAMOND_ORE
+    #  zombies:
+    #    label: "🧟 Zombies Killed"
+    #    statistic: KILL_ENTITY
+    #    entity: ZOMBIE
     lines:
       kills:
         enabled: true

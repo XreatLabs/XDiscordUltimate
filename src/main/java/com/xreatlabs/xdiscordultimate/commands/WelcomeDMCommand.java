@@ -49,7 +49,7 @@ public class WelcomeDMCommand implements CommandExecutor, TabCompleter {
                 sendHelp(sender, label);
                 break;
             default:
-                plugin.getMessageManager().sendError(sender, "Unknown subcommand: " + sub);
+                plugin.getMessageManager().sendMessage(sender, "errors.unknown-subcommand", "%sub%", sub);
                 sendHelp(sender, label);
                 break;
         }

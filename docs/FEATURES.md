@@ -47,7 +47,7 @@ Periodically checks TPS and RAM usage against `tps-threshold` and `ram-threshold
 
 ## Tickets
 
-Ticket panel posted in `ticket-panel-channel`, category and support role configurable, optional ticket `types` with their own buttons and categories. Supports per-player open limits, creation cooldown, auto-close with warning, player close, 1-5 star feedback DMs, participants (`/ticket adduser`, `/ticket removeuser`), reopening, unclaiming, staff stats, and text or HTML transcripts. In-game `/support` opens a ticket GUI, and staff replies appear in Minecraft, where `/support reply` answers them.
+Ticket panel posted in `ticket-panel-channel`, category and support role configurable, optional ticket `types` with their own buttons, roles, limits, questions and categories. Every text, embed and button can be changed. Supports per-player open limits, creation cooldown, auto-close with warning, player close, 1-5 star feedback DMs, participants (`/ticket adduser`, `/ticket removeuser`), reopening, unclaiming, staff stats, and text or HTML transcripts. In-game `/support` opens a ticket GUI, and staff replies appear in Minecraft, where `/support reply` answers them.
 
 ## Moderation
 
@@ -63,7 +63,7 @@ Syncs bans, kicks, and mutes with Discord (`sync-bans`, `sync-kicks`, `sync-mute
 
 ## Player Stats
 
-Tracks 14 stats (kills, deaths, kd-ratio, mob-kills, playtime, blocks broken/placed, damage dealt/taken, distance walked, jumps, fish caught, items crafted, advancements). Configurable embed, per-line toggles and labels, ranks, weekly/monthly snapshots, cached top lists, `/stats compare`, and PlaceholderAPI placeholders.
+Tracks 14 stats (kills, deaths, kd-ratio, mob-kills, playtime, blocks broken/placed, damage dealt/taken, distance walked, jumps, fish caught, items crafted, advancements). Configurable embed, per-line toggles and labels, ranks, weekly/monthly snapshots, cached top lists, `/stats compare`, and PlaceholderAPI placeholders. Add your own lines from any PlaceholderAPI placeholder or Minecraft statistic, and write the layout yourself.
 
 ## Server Status
 

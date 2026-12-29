@@ -71,6 +71,8 @@ public final class DiscordRest {
     }
 
     private JsonElement get(String path) throws IOException, InterruptedException {
+        // Java would refuse other characters with a message that shows the token
+        if (token == null || !token.matches("[\\w.\\-]+")) throw new InvalidTokenException();
         HttpRequest request = HttpRequest.newBuilder(URI.create(API + path))
             .timeout(Duration.ofSeconds(15))
             .header("Authorization", "Bot " + token)

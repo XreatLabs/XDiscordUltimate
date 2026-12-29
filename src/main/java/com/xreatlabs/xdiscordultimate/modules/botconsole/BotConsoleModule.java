@@ -735,6 +735,17 @@ public class BotConsoleModule extends Module {
         }
     }
     
+    private static final Set<String> CONSOLE_COMMANDS = Set.of(
+        "logs", "tps", "memory", "players", "plugins", "clear", "session", "help",
+        "op", "deop", "ban", "pardon", "ban-ip", "pardon-ip", "kick", "whitelist",
+        "gamemode", "gamerule", "difficulty", "time", "weather", "give", "tp", "teleport",
+        "stop", "restart", "reload", "save-all", "save-on", "save-off");
+
+    /** Whether the console answers this command. All others belong to the bot itself. */
+    public static boolean handles(String command) {
+        return CONSOLE_COMMANDS.contains(command);
+    }
+
     private void handleSpecialCommand(MessageReceivedEvent event, String command) {
         String[] parts = command.split(" ", 2);
         String baseCommand = parts[0].toLowerCase();
@@ -799,7 +810,11 @@ public class BotConsoleModule extends Module {
                 executeConsoleCommand(event, fullCommand);
                 break;
             default:
-                event.getMessage().reply("Unknown command. Use `!help` or `/help` to see available commands.").queue();
+                // Commands like !status are answered by the bot itself, which also knows the unknown ones
+                String prefix = plugin.getConfig().getString("discord.text-command-prefix", "!");
+                if (!event.getMessage().getContentRaw().startsWith(prefix)) {
+                    event.getMessage().reply("Unknown command. Use `!help` or `/help` to see available commands.").queue();
+                }
         }
     }
     
@@ -952,46 +967,48 @@ public class BotConsoleModule extends Module {
     }
     
     private void sendPlayerList(MessageReceivedEvent event) {
-        Collection<? extends org.bukkit.entity.Player> players = Bukkit.getOnlinePlayers();
-        
+        // Everybody can read a channel that is also used for the chat
+        event.getMessage().replyEmbeds(playerList(!isChatChannel(event.getChannel()))).queue();
+    }
+
+    private net.dv8tion.jda.api.entities.MessageEmbed playerList(boolean showVanished) {
+        Collection<? extends org.bukkit.entity.Player> players = showVanished ? Bukkit.getOnlinePlayers() : Vanish.visiblePlayers();
         EmbedBuilder embed = new EmbedBuilder()
             .setColor(EmbedUtils.BRAND_PRIMARY)
             .setTitle("Online Players")
             .setDescription("**" + players.size() + "/" + Bukkit.getMaxPlayers() + " players online**")
             .setTimestamp(Instant.now());
-        
         if (!players.isEmpty()) {
-            String playerList = players.stream()
+            embed.addField("Players", fieldLines(players.stream()
                 .map(p -> "• " + p.getName() + " (" + p.getWorld().getName() + ")" + (Vanish.isVanished(p) ? " - vanished" : ""))
-                .collect(Collectors.joining("\n"));
-            
-            embed.addField("Players", playerList, false);
+                .collect(Collectors.toList())), false);
         }
-        
-        event.getMessage().replyEmbeds(embed.build()).queue();
+        return embed.build();
+    }
+
+    /** As many lines as fit in a field of an embed. */
+    static String fieldLines(List<String> lines) {
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i);
+            if (text.length() + line.length() + 1 > 1000) {
+                return text.append("... and ").append(lines.size() - i).append(" more").toString();
+            }
+            text.append(line).append('\n');
+        }
+        return text.toString().trim();
     }
     
     private void sendPlayerListSlash(SlashCommandInteractionEvent event) {
-        Collection<? extends org.bukkit.entity.Player> players = Bukkit.getOnlinePlayers();
-        
-        EmbedBuilder embed = new EmbedBuilder()
-            .setColor(EmbedUtils.BRAND_PRIMARY)
-            .setTitle("Online Players")
-            .setDescription("**" + players.size() + "/" + Bukkit.getMaxPlayers() + " players online**")
-            .setTimestamp(Instant.now());
-        
-        if (!players.isEmpty()) {
-            String playerList = players.stream()
-                .map(p -> "• " + p.getName() + " (" + p.getWorld().getName() + ")" + (Vanish.isVanished(p) ? " - vanished" : ""))
-                .collect(Collectors.joining("\n"));
-            
-            embed.addField("Players", playerList, false);
-        }
-        
-        event.replyEmbeds(embed.build()).queue();
+        // Only for the admin who asked, because the list also has the vanished players
+        event.replyEmbeds(playerList(true)).setEphemeral(true).queue();
     }
     
     private void sendPluginList(MessageReceivedEvent event) {
+        event.getMessage().replyEmbeds(pluginList()).queue();
+    }
+
+    private net.dv8tion.jda.api.entities.MessageEmbed pluginList() {
         org.bukkit.plugin.Plugin[] plugins = Bukkit.getPluginManager().getPlugins();
         
         Map<Boolean, List<org.bukkit.plugin.Plugin>> grouped = Arrays.stream(plugins)
@@ -1004,49 +1021,24 @@ public class BotConsoleModule extends Module {
             .setTimestamp(Instant.now());
         
         if (!grouped.get(true).isEmpty()) {
-            String enabled = grouped.get(true).stream()
+            List<String> enabled = grouped.get(true).stream()
                 .map(p -> "• " + p.getName() + " v" + p.getDescription().getVersion())
-                .collect(Collectors.joining("\n"));
-            embed.addField("Enabled (" + grouped.get(true).size() + ")", enabled, false);
+                .collect(Collectors.toList());
+            embed.addField("Enabled (" + grouped.get(true).size() + ")", fieldLines(enabled), false);
         }
         
         if (!grouped.get(false).isEmpty()) {
-            String disabled = grouped.get(false).stream()
+            List<String> disabled = grouped.get(false).stream()
                 .map(p -> "• " + p.getName() + " v" + p.getDescription().getVersion())
-                .collect(Collectors.joining("\n"));
-            embed.addField("Disabled (" + grouped.get(false).size() + ")", disabled, false);
+                .collect(Collectors.toList());
+            embed.addField("Disabled (" + grouped.get(false).size() + ")", fieldLines(disabled), false);
         }
         
-        event.getMessage().replyEmbeds(embed.build()).queue();
+        return embed.build();
     }
     
     private void sendPluginListSlash(SlashCommandInteractionEvent event) {
-        org.bukkit.plugin.Plugin[] plugins = Bukkit.getPluginManager().getPlugins();
-        
-        Map<Boolean, List<org.bukkit.plugin.Plugin>> grouped = Arrays.stream(plugins)
-            .collect(Collectors.partitioningBy(org.bukkit.plugin.Plugin::isEnabled));
-        
-        EmbedBuilder embed = new EmbedBuilder()
-            .setColor(EmbedUtils.INFO)
-            .setTitle("Plugin List")
-            .setDescription("**" + plugins.length + " plugins loaded**")
-            .setTimestamp(Instant.now());
-        
-        if (!grouped.get(true).isEmpty()) {
-            String enabled = grouped.get(true).stream()
-                .map(p -> "• " + p.getName() + " v" + p.getDescription().getVersion())
-                .collect(Collectors.joining("\n"));
-            embed.addField("Enabled (" + grouped.get(true).size() + ")", enabled, false);
-        }
-        
-        if (!grouped.get(false).isEmpty()) {
-            String disabled = grouped.get(false).stream()
-                .map(p -> "• " + p.getName() + " v" + p.getDescription().getVersion())
-                .collect(Collectors.joining("\n"));
-            embed.addField("Disabled (" + grouped.get(false).size() + ")", disabled, false);
-        }
-        
-        event.replyEmbeds(embed.build()).queue();
+        event.replyEmbeds(pluginList()).queue();
     }
     
     private void clearConsoleChannel(MessageReceivedEvent event) {

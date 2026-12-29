@@ -1,5 +1,6 @@
 package com.xreatlabs.xdiscordultimate.modules.tickets;
 
+import com.xreatlabs.xdiscordultimate.utils.EmbedTemplate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -8,13 +9,9 @@ class PanelConfig {
     final String id;
     String channelSpec = "";
     String mode = "buttons";
-    String title = "";
-    String description = "";
-    String color = "";
-    String image = "";
-    String thumbnail = "";
-    String footer = "";
+    EmbedTemplate embed;
     String selectPlaceholder = "";
+    int buttonsPerRow = 5;
     final List<String> typeIds = new ArrayList<>();
 
     PanelConfig(String id) {

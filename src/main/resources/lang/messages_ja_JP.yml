@@ -63,7 +63,7 @@ verification:
   login-unlinked: "&eDiscordアカウントの連携が解除されました。もう一度参加すると新しいコードが表示されます。"
 tickets:
   created: '<gradient:#55FFFF:#5555FF>チケット #%id%</gradient> &7作成済み！スタッフが対応します。'
-  closed: '<gradient:#AAAAAA:#555555>チケット #%id%</gradient> &7が閉じられました。'
+  closed: '<gradient:#AAAAAA:#555555>チケット #%id%</gradient> &7が閉じられました。 &8(&e%by%&8)'
   not-found: <gradient:#FF5555:#AA0000>見つかりません！</gradient> &7チケットが存在しません。
   max-tickets: <gradient:#FFAA00:#FF5555>上限に達しました！</gradient> &7最大チケット数に達しました。
   created-hint: "&8• &7種類: &e%type% &8• &7優先度: &e%priority% &8• &7最新情報はDiscordで確認してください。"
@@ -141,13 +141,11 @@ help:
   support: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/support <msg> &8- &7チケット作成'
   stats: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/stats [player] &8- &7統計表示'
   report: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/report <player> <reason> &8- &7プレイヤーレポート'
-  must-verify: <gradient:#FFAA00:#FF5555>検証が必要!</gradient> &7プレイヤーを報告するにはDiscordアカウントを検証する必要があります。Discordで &e/verify &7を使用してください。
   help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/discordhelp &8- &7このメニューを表示'
 commands:
   verify: DiscordアカウントをMinecraftとリンク
   support: スタッフのサポート用チケットを作成
   report: プレイヤーをDiscordモデレーターにレポート
-  must-verify: <gradient:#FFAA00:#FF5555>検証が必要!</gradient> &7プレイヤーを報告するにはDiscordアカウントを検証する必要があります。Discordで &e/verify &7を使用してください。
   discord: Discordサーバー招待リンクを取得
   embed: Discordにカスタム埋め込みメッセージを送信
   announce: Discordとゲーム内にお知らせをブロードキャスト

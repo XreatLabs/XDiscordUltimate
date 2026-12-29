@@ -59,11 +59,12 @@ class ConfigUpdaterTest {
     }
 
     @Test
-    void modulesMissingFromAnOldConfigStayOn() throws Exception {
+    void modulesMissingFromAnOldConfigStayOff() throws Exception {
         String old = "features:\n  tickets:\n    max-open-tickets: 9\n  moderation:\n    enabled: false\n";
         YamlConfiguration result = yaml(ConfigUpdater.addMissing(old, shipped(), new ArrayList<>()));
-        assertTrue(result.getBoolean("features.tickets.enabled"));
-        assertTrue(result.getBoolean("features.leaderboard.enabled"));
+        assertFalse(result.getBoolean("features.tickets.enabled"));
+        assertFalse(result.getBoolean("features.leaderboard.enabled"));
+        assertFalse(result.getBoolean("features.chat-bridge.enabled", true));
         assertTrue(result.getBoolean("discord.intents.presences"));
         assertFalse(result.getBoolean("features.moderation.enabled"));
         assertFalse(result.getBoolean("integrations.vault-reward.enabled"));

@@ -2,7 +2,6 @@ package com.xreatlabs.xdiscordultimate.utils;
 
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
 import net.dv8tion.jda.api.entities.Member;
-import net.dv8tion.jda.api.entities.Role;
 import net.dv8tion.jda.api.entities.User;
 import org.bukkit.entity.Player;
 
@@ -75,18 +74,11 @@ public class AdminUtils {
                 return false;
             }
             
-            if (requiredRole.matches("\\d+")) {
-                for (Role role : member.getRoles()) {
-                    if (role.getId().equals(requiredRole)) {
-                        return true;
-                    }
-                }
+            if (DiscordRoles.isAmbiguous(member.getGuild(), requiredRole)) {
+                plugin.getLogger().warning("Several Discord roles are named '" + requiredRole
+                    + "'. Set the ID of the right one as features.server-control.control-role.");
             }
-            for (Role role : member.getRoles()) {
-                if (role.getName().equalsIgnoreCase(requiredRole)) {
-                    return true;
-                }
-            }
+            return DiscordRoles.has(member, requiredRole);
         } catch (Exception e) {
             plugin.getLogger().log(Level.WARNING, "Error checking control role for user " + discordUserId, e);
         }

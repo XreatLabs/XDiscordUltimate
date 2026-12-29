@@ -106,22 +106,21 @@ public final class ConfigUpdater {
     }
 
     /**
-     * Versions before 1.4 turned every module on by default. Options missing from such a config
-     * must keep doing what they did.
+     * Options missing from a config of a version before 1.4 must keep doing what they did there: a
+     * module without "enabled" was off, and player activity was read from Discord.
      */
     private static void keepOldDefaults(Node shipped, List<String> defaultLines) {
-        List<Node> changed = new ArrayList<>();
         Node features = shipped.children.get("features");
         if (features != null) {
-            for (Node feature : features.children.values()) changed.add(feature.children.get("enabled"));
+            for (Node feature : features.children.values()) setValue(feature.children.get("enabled"), "false", defaultLines);
         }
         Node discord = shipped.children.get("discord");
         Node intents = discord == null ? null : discord.children.get("intents");
-        if (intents != null) changed.add(intents.children.get("presences"));
-        for (Node node : changed) {
-            if (node == null) continue;
-            defaultLines.set(node.start, defaultLines.get(node.start).replaceFirst(":.*$", ": true"));
-        }
+        if (intents != null) setValue(intents.children.get("presences"), "true", defaultLines);
+    }
+
+    private static void setValue(Node node, String value, List<String> defaultLines) {
+        if (node != null) defaultLines.set(node.start, defaultLines.get(node.start).replaceFirst(":.*$", ": " + value));
     }
 
     private static void collect(Node user, Node shipped, List<String> defaultLines, String path,

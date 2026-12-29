@@ -198,7 +198,13 @@ class DatabaseManagerTest {
         assertTrue(database.linkAccount(first, "111", "First", "first").get());
         assertTrue(database.linkAccount(second, "222", "Second", "second").get());
         // The second player takes over the first player's Discord account
-        assertTrue(database.linkAccount(second, "111", "Second", "first").get());
+        java.util.Map<UUID, String> ended = new java.util.HashMap<>();
+        assertTrue(database.linkAccount(second, "111", "Second", "first", ended::put).get());
+        assertEquals(java.util.Map.of(first, "111", second, "222"), ended);
+        ended.clear();
+        // Linking the same accounts again ends nothing
+        assertTrue(database.linkAccount(second, "111", "Second", "first", ended::put).get());
+        assertTrue(ended.isEmpty());
 
         assertEquals(second, database.getMinecraftUuid("111").get());
         assertNull(database.getDiscordId(first).get());

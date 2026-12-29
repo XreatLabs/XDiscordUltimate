@@ -1,5 +1,8 @@
 package com.xreatlabs.xdiscordultimate.hooks;
 
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.Map;
+import net.dv8tion.jda.api.entities.User;
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
 import com.xreatlabs.xdiscordultimate.modules.stats.PlayerStatsModule;
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
@@ -14,7 +17,11 @@ import java.util.UUID;
 
 public class PlaceholderAPIExpansion extends PlaceholderExpansion {
 
+    private static final long ASK_AGAIN = 10 * 60 * 1000L;
+
     private final XDiscordUltimate plugin;
+    private final Map<String, User> foundUsers = new ConcurrentHashMap<>();
+    private final Map<String, Long> lastAsked = new ConcurrentHashMap<>();
 
     public PlaceholderAPIExpansion(XDiscordUltimate plugin) {
         this.plugin = plugin;
@@ -125,78 +132,46 @@ public class PlaceholderAPIExpansion extends PlaceholderExpansion {
         return discordId != null ? discordId : "N/A";
     }
 
-    private String getDiscordName(UUID uuid) {
-        try {
-            String discordId = getDiscordId(uuid);
-            if (discordId.equals("N/A")) {
-                return "Not Linked";
-            }
-
-            JDA jda = plugin.getDiscordManager().getJDA();
-            if (jda == null) return "Not Linked";
-
-            return jda.retrieveUserById(discordId)
-                .map(user -> user.getName())
-                .complete();
-        } catch (Exception e) {
-            return "Not Linked";
+    /**
+     * A Discord user from memory, because placeholders are read on the main thread. A user who is not
+     * known yet is asked for in the background, for the next time. Null when not linked or not known.
+     */
+    private User discordUser(UUID uuid) {
+        String discordId = plugin.getAdminUtils().getDiscordId(uuid);
+        JDA jda = plugin.getDiscordManager() == null ? null : plugin.getDiscordManager().getJDA();
+        if (discordId == null || jda == null) return null;
+        User user = jda.getUserById(discordId);
+        if (user != null) return user;
+        long now = System.currentTimeMillis();
+        Long asked = lastAsked.get(discordId);
+        if (asked == null || now - asked > ASK_AGAIN) {
+            lastAsked.put(discordId, now);
+            jda.retrieveUserById(discordId).queue(found -> foundUsers.put(discordId, found), error -> { });
         }
+        return foundUsers.get(discordId);
+    }
+
+    private String getDiscordName(UUID uuid) {
+        User user = discordUser(uuid);
+        return user == null ? "Not Linked" : user.getName();
     }
 
     private String getDiscordTag(UUID uuid) {
-        try {
-            String discordId = getDiscordId(uuid);
-            if (discordId.equals("N/A")) {
-                return "Not Linked";
-            }
-
-            JDA jda = plugin.getDiscordManager().getJDA();
-            if (jda == null) return "Not Linked";
-
-            return jda.retrieveUserById(discordId)
-                .map(user -> user.getName() + (user.getDiscriminator().equals("0") ? "" : "#" + user.getDiscriminator()))
-                .complete();
-        } catch (Exception e) {
-            return "Not Linked";
-        }
+        User user = discordUser(uuid);
+        if (user == null) return "Not Linked";
+        return user.getName() + (user.getDiscriminator().matches("0+") ? "" : "#" + user.getDiscriminator());
     }
 
     private String getDiscordAvatar(UUID uuid) {
-        try {
-            String discordId = getDiscordId(uuid);
-            if (discordId.equals("N/A")) {
-                return "";
-            }
-
-            JDA jda = plugin.getDiscordManager().getJDA();
-            if (jda == null) return "";
-
-            return jda.retrieveUserById(discordId)
-                .map(user -> user.getEffectiveAvatarUrl())
-                .complete();
-        } catch (Exception e) {
-            return "";
-        }
+        User user = discordUser(uuid);
+        return user == null ? "" : user.getEffectiveAvatarUrl();
     }
 
     private boolean hasNitro(UUID uuid) {
-        try {
-            String discordId = getDiscordId(uuid);
-            if (discordId.equals("N/A")) {
-                return false;
-            }
-
-            JDA jda = plugin.getDiscordManager().getJDA();
-            if (jda == null) return false;
-
-            Guild guild = plugin.getDiscordManager().getMainGuild();
-            if (guild == null) return false;
-
-            Member member = guild.retrieveMemberById(discordId).complete();
-            return member != null && member.isBoosting();
-        } catch (Exception e) {
-            return false;
-        }
+        String discordId = plugin.getAdminUtils().getDiscordId(uuid);
+        Guild guild = plugin.getDiscordManager() == null ? null : plugin.getDiscordManager().getMainGuild();
+        Member member = discordId == null || guild == null ? null : guild.getMemberById(discordId);
+        return member != null && member.isBoosting();
     }
 
     private boolean isBooster(UUID uuid) {

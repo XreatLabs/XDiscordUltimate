@@ -63,7 +63,7 @@ verification:
   login-unlinked: "&e你的 Discord 账号已解绑。重新加入以获取新代码。"
 tickets:
   created: '<gradient:#55FFFF:#5555FF>工单 #%id%</gradient> &7已创建! 工作人员将尽快协助。'
-  closed: '<gradient:#AAAAAA:#555555>工单 #%id%</gradient> &7已关闭。'
+  closed: '<gradient:#AAAAAA:#555555>工单 #%id%</gradient> &7已关闭。 &8(&e%by%&8)'
   not-found: <gradient:#FF5555:#AA0000>未找到!</gradient> &7工单不存在。
   max-tickets: <gradient:#FFAA00:#FF5555>已达上限!</gradient> &7已达到最大开放工单数。
   created-hint: "&8• &7类型: &e%type% &8• &7优先级: &e%priority% &8• &7请在 Discord 查看进展。"
@@ -79,7 +79,7 @@ support:
   created: <gradient:#55FF55:#55FFFF>支持工单已创建!</gradient> &7请查看Discord。
   usage: '&eUsage: /support <message>'
 report:
-  must-verify: <gradient:#FFAA00:#FF5555>需要验证!</gradient> &7您需要验证 Discord 账户才能举报玩家。在 Discord 中使用 &e/verify &7。
+  must-verify: <gradient:#FFAA00:#FF5555>需要验证!</gradient> &7您需要验证 Discord 账户才能举报玩家。在 Discord 中使用 &e/verify&7。
   success: '<gradient:#55FF55:#00AA00>举报 #%id%</gradient> &7已提交针对 &e%player% &7的举报!'
   cooldown: <gradient:#FFAA00:#FF5555>冷却中!</gradient> &7请稍后再举报。
   self-report: <gradient:#FF5555:#AA0000>错误!</gradient> &7您不能举报自己!
@@ -141,13 +141,11 @@ help:
   support: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/support <msg> &8- &7创建工单'
   stats: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/stats [player] &8- &7查看统计'
   report: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/report <player> <reason> &8- &7举报玩家'
-  must-verify: <gradient:#FFAA00:#FF5555>需要验证!</gradient> &7您需要验证 Discord 账户才能举报玩家。在 Discord 中使用 &e/verify &7。
   help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/discordhelp &8- &7显示此菜单'
 commands:
   verify: 将您的Discord账户与Minecraft关联
   support: 创建支持工单以获取工作人员帮助
   report: 向Discord管理员举报玩家
-  must-verify: <gradient:#FFAA00:#FF5555>需要验证!</gradient> &7您需要验证 Discord 账户才能举报玩家。在 Discord 中使用 &e/verify &7。
   discord: 获取Discord服务器邀请链接
   embed: 向Discord发送自定义嵌入消息
   announce: 向Discord和游戏内广播公告

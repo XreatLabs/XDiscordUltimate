@@ -1,4 +1,9 @@
 package com.xreatlabs.xdiscordultimate.modules.tickets;
+import com.xreatlabs.xdiscordultimate.utils.ServerPlaceholders;
+import com.xreatlabs.xdiscordultimate.utils.EmbedTemplate;
+import net.dv8tion.jda.api.utils.messages.MessageEditData;
+import net.dv8tion.jda.api.utils.messages.MessageCreateData;
+import net.dv8tion.jda.api.utils.messages.MessageCreateBuilder;
 import net.dv8tion.jda.api.entities.emoji.Emoji;
 
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
@@ -55,7 +60,6 @@ public class TicketModule extends Module {
     String ticketCategoryName;
     String ticketChannelName;
     String transcriptChannelName;
-    private String supportRoleName;
     int maxOpenTickets;
     boolean autoCloseInactive;
     int inactiveHours;
@@ -63,39 +67,11 @@ public class TicketModule extends Module {
     private int autoCloseWarningMinutes;
     private boolean playerCanClose;
     private boolean saveTranscript;
-    private int closeDeleteDelaySeconds;
-    private String channelNameFormat;
-    private String channelTopicFormat;
-
-    // Panel customization
-    private String panelTitle;
-    private String panelDescription;
-    private String panelColorHex;
-    private String panelFooter;
-    private String panelImage;
-    private String panelThumbnail;
-    String panelButtonLabel;
-    private String panelButtonEmoji;
-    private String panelButtonStyle;
-    private String panelMode;
-    private String panelSelectPlaceholder;
-
-    // Welcome embed customization
-    private String welcomeTitle;
-    private String welcomeDescription;
-    private String welcomeColorHex;
-    private String welcomeFooter;
-    private String welcomeThumbnail;
-    private boolean welcomeShowInfoField;
-
-    // Ticket action buttons
-    private String closeButtonLabel;
-    private String closeButtonEmoji;
-    private String claimButtonLabel;
-    private String claimButtonEmoji;
+    private List<String> supportRoles = List.of();
+    private ConfigurationSection config = new org.bukkit.configuration.MemoryConfiguration();
+    final TicketTexts texts = new TicketTexts(this);
 
     // Creation limits, feedback and transcripts
-    private int creationCooldownSeconds;
     private final Map<String, Integer> maxOpenPerType = new HashMap<>();
     private boolean feedbackEnabled;
     String transcriptFormat;
@@ -123,7 +99,7 @@ public class TicketModule extends Module {
 
     private boolean confirmClose;
     private boolean inGameReplies;
-    private final TicketPanels panels;
+    final TicketPanels panels;
     private final TicketMenu menu;
     private final TicketTranscripts transcripts;
     private final TicketReplies replies;
@@ -212,6 +188,8 @@ public class TicketModule extends Module {
     @Override
     public void reloadConfig() {
         loadConfiguration();
+        updateTypes(activeTickets.values());
+        updateTypes(closedTickets.values());
         if (plugin.getDiscordManager() != null && plugin.getDiscordManager().isReady()) {
             postPanels();
             if (autoCloseInactive) startAutoCloseTask();
@@ -220,6 +198,14 @@ public class TicketModule extends Module {
         if (!autoCloseInactive && autoCloseTask != null) {
             autoCloseTask.cancel();
             autoCloseTask = null;
+        }
+    }
+
+    /** Open tickets follow the new settings of their type. A type that was removed keeps its old settings. */
+    private void updateTypes(java.util.Collection<Ticket> tickets) {
+        for (Ticket ticket : tickets) {
+            TicketType current = ticket.type == null ? null : ticketTypes.get(ticket.type.id);
+            if (current != null) ticket.type = current;
         }
     }
 
@@ -363,30 +349,106 @@ public class TicketModule extends Module {
             .setEphemeral(true).queue();
     }
 
+    /** Bring the topic, and with some settings the name and category, in line with the ticket. */
     void updateChannelTopic(Ticket ticket) {
-        if (plugin.getDiscordManager() == null || !plugin.getDiscordManager().isReady()) return;
-        Guild guild = plugin.getDiscordManager().getMainGuild();
-        if (guild == null) return;
-        TextChannel channel = guild.getTextChannelById(ticket.channelId);
+        // Creating a missing category waits for Discord, which is not possible in its event threads
+        SchedulerCompat.runTaskAsync(plugin, () -> {
+            try {
+                updateChannel(ticket);
+            } catch (RuntimeException e) { // The bot may not manage the channel
+                warning("Failed to update the channel of ticket #" + ticket.id + ": " + e.getMessage());
+            }
+        });
+    }
+
+    private void updateChannel(Ticket ticket) {
+        Guild guild = isDiscordReady() ? plugin.getDiscordManager().getMainGuild() : null;
+        TextChannel channel = guild == null ? null : guild.getTextChannelById(ticket.channelId);
         if (channel == null) return;
+        TicketType type = ticket.type != null ? ticket.type : defaultTicketType();
+        boolean closed = closedTickets.containsKey(ticket.id);
+        net.dv8tion.jda.api.managers.channel.concrete.TextChannelManager manager = channel.getManager().setTopic(topicOf(ticket));
+        // Staff can rename channels, so only touch the name when config.yml has one for the state
+        if (!type.claimedNameFormat.isBlank() || !type.closedNameFormat.isBlank()) {
+            String format = closed && !type.closedNameFormat.isBlank() ? type.closedNameFormat
+                : ticket.claimedBy != null && !type.claimedNameFormat.isBlank() ? type.claimedNameFormat : type.channelNameFormat;
+            String name = channelNameOf(ticket, format);
+            if (!channelName(name).equals(channel.getName())) manager = manager.setName(name);
+        }
+        if (!type.closedCategory.isBlank()) {
+            try {
+                Category category = getOrCreateCategory(guild, closed ? type.closedCategory : type.category);
+                if (!category.equals(channel.getParentCategory())) manager = manager.setParent(category);
+            } catch (Exception e) {
+                warning("Could not find the category for ticket #" + ticket.id + ": " + e.getMessage());
+            }
+        }
+        manager.queue(
+            success -> debug("Updated the channel of ticket #" + ticket.id),
+            error -> warning("Failed to update the channel of ticket #" + ticket.id + ": " + error.getMessage())
+        );
+    }
+
+    private String channelNameOf(Ticket ticket, String format) {
+        Map<String, String> values = placeholders(ticket);
+        values.put("%user%", values.get("%user_name%"));
+        String name = applyPlaceholders(format, values).trim();
+        return name.isEmpty() ? "ticket-" + ticket.id : limitName(name);
+    }
+
+    private static String limitName(String name) {
+        return name.length() > 100 ? name.substring(0, 100) : name;
+    }
+
+    private String topicOf(Ticket ticket) {
+        String format = (ticket.type != null ? ticket.type : defaultTicketType()).channelTopicFormat;
+        String topic = applyPlaceholders(format, placeholders(ticket));
+        if (ticket.claimedBy != null && !format.contains("%claimed_by%") && !format.contains("%status%")) {
+            topic += " | " + placeholders(ticket).get("%status%");
+        }
+        return limit(topic, 1024);
+    }
+
+    /** Everything the texts of config.yml can show about a ticket. */
+    Map<String, String> placeholders(Ticket ticket) {
         TicketPriority priority = ticket.priority != null ? ticket.priority : TicketPriority.MEDIUM;
         TicketType type = ticket.type != null ? ticket.type : defaultTicketType();
-        Map<String, String> placeholders = new HashMap<>();
-        placeholders.put("%id%", ticket.id);
-        placeholders.put("%type%", type.label);
-        placeholders.put("%minecraft%", ticket.minecraftName);
-        placeholders.put("%user%", "<@" + ticket.userId + ">");
-        placeholders.put("%subject%", ticket.subject);
-        placeholders.put("%priority%", priority.label);
-        String topic = applyPlaceholders(channelTopicFormat, placeholders);
-        if (ticket.claimedBy != null) {
-            topic = topic + " | Claimed by " + ticket.claimedBy;
-        }
-        if (topic.length() > 1024) topic = topic.substring(0, 1024);
-        channel.getManager().setTopic(topic).queue(
-            success -> debug("Updated channel topic for ticket #" + ticket.id),
-            error -> warning("Failed to update topic for ticket #" + ticket.id + ": " + error.getMessage())
-        );
+        Guild guild = isDiscordReady() ? plugin.getDiscordManager().getMainGuild() : null;
+        Member member = guild == null || ticket.userId == null ? null : guild.getMemberById(ticket.userId);
+
+        Map<String, String> values = new HashMap<>();
+        values.put("%id%", ticket.id);
+        values.put("%user%", ticket.userId == null ? ticket.minecraftName : "<@" + ticket.userId + ">");
+        values.put("%user_name%", member != null ? member.getEffectiveName() : ticket.minecraftName);
+        values.put("%user_id%", ticket.userId);
+        values.put("%user_avatar%", member != null ? member.getEffectiveAvatarUrl() : "");
+        values.put("%minecraft%", ticket.minecraftName);
+        values.put("%subject%", ticket.subject);
+        values.put("%priority%", priority.label);
+        values.put("%priority_emoji%", priority.emoji);
+        values.put("%type%", type.label);
+        values.put("%type_emoji%", type.emoji);
+        values.put("%created%", "<t:" + (ticket.createdAt / 1000) + ":R>");
+        values.put("%duration%", formatDuration(System.currentTimeMillis() - ticket.createdAt));
+        values.put("%claimed_by%", ticket.claimedBy != null ? ticket.claimedBy : config.getString("welcome.nobody", "Nobody"));
+        values.put("%status%", EmbedTemplate.fill(ticket.claimedBy != null
+            ? config.getString("welcome.status-claimed", "Claimed by %claimed_by%") : config.getString("welcome.status-open", "Open"),
+            TicketTexts.values("%claimed_by%", ticket.claimedBy)));
+        values.put("%description%", ticket.description != null && !ticket.description.isEmpty()
+            ? "**Description:**\n" + ticket.description : "");
+        List<String> mentions = new ArrayList<>();
+        for (String id : ticket.participants.keySet()) mentions.add("<@" + id + ">");
+        values.put("%participants%", String.join(", ", mentions));
+        for (int i = 0; i < 5; i++) values.put("%answer_" + (i + 1) + "%", i < ticket.answers.size() ? ticket.answers.get(i) : "");
+        return values;
+    }
+
+    /** Placeholders of PlaceholderAPI, for the player who opened the ticket. A panel has no player. */
+    EmbedTemplate fillServerPlaceholders(EmbedTemplate embed, String minecraftName) {
+        if (!plugin.isPlaceholderAPIEnabled() || embed.texts().stream().noneMatch(ServerPlaceholders::isIn)) return embed;
+        @SuppressWarnings("deprecation")
+        org.bukkit.OfflinePlayer player = minecraftName == null ? null : Bukkit.getOfflinePlayer(minecraftName);
+        return embed.fillServerPlaceholders(plugin, player);
     }
 
     private void handleSlashTicketInfo(SlashCommandInteractionEvent event, Member member) {
@@ -427,17 +489,12 @@ public class TicketModule extends Module {
     private void applyTicketPriority(SlashCommandInteractionEvent event, Member member, String channelId, String ticketId) {
         Ticket ticket = activeTickets.get(ticketId);
         if (ticket == null) {
-            event.replyEmbeds(EmbedUtils.errorEmbed("Ticket Not Found",
-                    "This ticket is no longer active.").build())
+            event.replyEmbeds(texts.error("not-active").build())
                 .setEphemeral(true).queue();
             return;
         }
-        String priorityRole = ticket.type != null ? ticket.type.supportRole : supportRoleName;
-        boolean isSupport = member.hasPermission(Permission.MANAGE_CHANNEL)
-            || memberHasRole(member, priorityRole);
-        if (!member.getId().equals(ticket.userId) && !isSupport) {
-            event.replyEmbeds(EmbedUtils.errorEmbed("Permission Denied",
-                    "Only the ticket creator or support staff may change this ticket's priority.").build())
+        if (!member.getId().equals(ticket.userId) && !isSupport(member, ticket)) {
+            event.replyEmbeds(texts.error("priority-denied").build())
                 .setEphemeral(true).queue();
             return;
         }
@@ -446,19 +503,10 @@ public class TicketModule extends Module {
         ticket.priority = priority;
         saveActiveTickets();
 
-        EmbedBuilder reply = EmbedUtils.successEmbed("Priority Updated",
-                "Ticket #" + ticket.id + " priority is now " + priority.label + ".")
-            .setColor(priority.color);
-        event.replyEmbeds(reply.build()).queue();
+        event.replyEmbeds(texts.embed("priority-changed", priority.color, placeholders(ticket)).build()).queue();
+        updateChannelTopic(ticket);
+        refreshWelcomeMessage(ticket);
         info("Ticket #" + ticket.id + " priority changed to " + priority.label + " by " + member.getEffectiveName());
-
-        TextChannel channel = event.getGuild().getTextChannelById(channelId);
-        if (channel != null) {
-            EmbedBuilder embed = EmbedUtils.infoEmbed("Priority Updated",
-                "Ticket #" + ticket.id + " is now " + priority.label)
-                .setColor(priority.color);
-            channel.sendMessageEmbeds(embed.build()).queue();
-        }
     }
 
     @Override
@@ -493,30 +541,25 @@ public class TicketModule extends Module {
 
     private void handleTextCreateTicket(MessageReceivedEvent event, Member member, String subject) {
         String userId = member.getId();
-        int currentTickets = userTicketCount.getOrDefault(userId, 0);
-        if (currentTickets >= maxOpenTickets) {
-            event.getMessage().reply("You have reached the maximum number of open tickets (" + maxOpenTickets + ")").queue();
-            return;
-        }
-        String limitError = checkTicketLimits(userId, defaultTicketType().id);
-        if (limitError != null) {
-            event.getMessage().reply(formatLimitError(limitError)).queue();
+        Refusal refusal = checkMember(member, defaultTicketType());
+        if (refusal != null) {
+            event.getMessage().replyEmbeds(texts.error(refusal.message, refusal.values).build()).queue();
             return;
         }
 
-        final String ticketSubject = subject.isEmpty() ? "General Support" : subject;
+        final String ticketSubject = subject.isEmpty() ? defaultTicketType().subject : subject;
 
         plugin.getDatabaseManager().getMinecraftName(userId)
             .thenAccept(minecraftName -> {
                 if (minecraftName == null) {
-                    event.getMessage().reply("You must verify your Minecraft account first! Use `/verify` in-game.").queue();
+                    event.getMessage().replyEmbeds(texts.warning("not-verified").build()).queue();
                     return;
                 }
-                event.getMessage().reply("Creating your ticket...").queue();
+                event.getMessage().replyEmbeds(texts.info("creating").build()).queue();
                 createDiscordTicket(userId, minecraftName, ticketSubject);
             })
             .exceptionally(throwable -> {
-                event.getMessage().reply("An error occurred while checking your verification status.").queue();
+                event.getMessage().replyEmbeds(texts.error("check-failed").build()).queue();
                 return null;
             });
     }
@@ -524,76 +567,61 @@ public class TicketModule extends Module {
     private void handleTextCloseTicket(MessageReceivedEvent event, Member member, String reason) {
         resolveTicketChannel(event.getChannel().getId(),
             ticketId -> applyTextCloseTicket(event, member, reason, ticketId),
-            () -> event.getMessage().reply("This is not a valid ticket channel!").queue());
+            () -> event.getMessage().replyEmbeds(texts.error("not-a-ticket").build()).queue());
     }
 
     private void applyTextCloseTicket(MessageReceivedEvent event, Member member, String reason, String ticketId) {
         Ticket ticket = activeTickets.get(ticketId);
         if (ticket == null) {
-            event.getMessage().reply("Ticket not found.").queue();
+            event.getMessage().replyEmbeds(texts.error("not-active").build()).queue();
             return;
         }
 
         if (!canMemberClose(member, ticket)) {
-            event.getMessage().reply("You don't have permission to close this ticket!").queue();
+            event.getMessage().replyEmbeds(texts.error("close-denied").build()).queue();
             return;
         }
 
-        event.getMessage().reply("Closing ticket...").queue();
+        event.getMessage().replyEmbeds(texts.info("closing").build()).queue();
         closeTicket(ticketId, member, reason.isEmpty() ? null : reason);
     }
 
     private boolean canMemberClose(Member member, Ticket ticket) {
-        if (member.hasPermission(Permission.MANAGE_CHANNEL)) return true;
-        String roleSpec = ticket.type != null ? ticket.type.supportRole : supportRoleName;
-        if (memberHasRole(member, roleSpec)) {
-            return true;
-        }
+        if (isSupport(member, ticket)) return true;
         return playerCanClose && member.getId().equals(ticket.userId);
     }
 
     private void handleSlashCreateTicket(SlashCommandInteractionEvent event, Member member) {
         String userId = member.getId();
-        int currentTickets = userTicketCount.getOrDefault(userId, 0);
-        if (currentTickets >= maxOpenTickets) {
-            event.replyEmbeds(EmbedUtils.errorEmbed("Limit Reached",
-                    "You have reached the maximum number of open tickets (" + maxOpenTickets + ").").build())
-                .setEphemeral(true).queue();
-            return;
-        }
-        String limitError = checkTicketLimits(userId, defaultTicketType().id);
-        if (limitError != null) {
-            event.replyEmbeds(EmbedUtils.errorEmbed("Limit Reached",
-                    formatLimitError(limitError)).build())
+        Refusal refusal = checkMember(member, defaultTicketType());
+        if (refusal != null) {
+            event.replyEmbeds(texts.error(refusal.message, refusal.values).build())
                 .setEphemeral(true).queue();
             return;
         }
 
         final TicketPriority priority = event.getOption("priority") != null
             ? TicketPriority.fromString(event.getOption("priority").getAsString())
-            : TicketPriority.MEDIUM;
+            : defaultTicketType().priority;
 
         plugin.getDatabaseManager().getMinecraftName(userId)
             .thenAccept(minecraftName -> {
                 if (minecraftName == null) {
-                    event.replyEmbeds(EmbedUtils.warningEmbed("Verification Required",
-                            "You must verify your Minecraft account first. Use `/verify` in-game.").build())
+                    event.replyEmbeds(texts.warning("not-verified").build())
                         .setEphemeral(true).queue();
                     return;
                 }
 
                 String subject = event.getOption("subject") != null
                     ? event.getOption("subject").getAsString()
-                    : "General Support";
-                event.replyEmbeds(EmbedUtils.infoEmbed("Creating Ticket",
-                        "Your support ticket is being created...").build())
+                    : defaultTicketType().subject;
+                event.replyEmbeds(texts.info("creating").build())
                     .setEphemeral(true).queue();
                 createDiscordTicket(userId, minecraftName, subject, priority);
             })
             .exceptionally(throwable -> {
                 plugin.getLogger().severe("Error checking verification status: " + throwable.getMessage());
-                event.replyEmbeds(EmbedUtils.errorEmbed("Verification Check Failed",
-                        "An error occurred while checking your verification status.").build())
+                event.replyEmbeds(texts.error("check-failed").build())
                     .setEphemeral(true).queue();
                 return null;
             });
@@ -608,15 +636,13 @@ public class TicketModule extends Module {
     private void applySlashCloseTicket(SlashCommandInteractionEvent event, Member member, String ticketId) {
         Ticket ticket = activeTickets.get(ticketId);
         if (ticket == null) {
-            event.replyEmbeds(EmbedUtils.errorEmbed("Ticket Not Found",
-                    "This ticket is no longer active.").build())
+            event.replyEmbeds(texts.error("not-active").build())
                 .setEphemeral(true).queue();
             return;
         }
 
         if (!canMemberClose(member, ticket)) {
-            event.replyEmbeds(EmbedUtils.errorEmbed("Permission Denied",
-                    "Only the ticket creator or support staff may close this ticket.").build())
+            event.replyEmbeds(texts.error("close-denied").build())
                 .setEphemeral(true).queue();
             return;
         }
@@ -624,8 +650,7 @@ public class TicketModule extends Module {
         String reason = event.getOption("reason") != null
             ? event.getOption("reason").getAsString().trim()
             : null;
-        event.replyEmbeds(EmbedUtils.infoEmbed("Closing Ticket",
-                "This ticket will be closed shortly.").build()).queue();
+        event.replyEmbeds(texts.info("closing").build()).queue();
         closeTicket(ticketId, member, reason == null || reason.isEmpty() ? null : reason);
     }
 
@@ -638,30 +663,26 @@ public class TicketModule extends Module {
 
         Member target = event.getOption("user").getAsMember();
         if (target == null) {
-            event.replyEmbeds(EmbedUtils.errorEmbed("Member Not Found",
-                    "That member could not be found in this server.").build())
+            event.replyEmbeds(texts.error("member-not-found").build())
                 .setEphemeral(true).queue();
             return;
         }
         if (target.getId().equals(ticket.userId)) {
-            event.replyEmbeds(EmbedUtils.errorEmbed("Invalid Member",
-                    "The ticket creator is already part of this ticket.").build())
+            event.replyEmbeds(texts.error("member-is-creator").build())
                 .setEphemeral(true).queue();
             return;
         }
 
         TextChannel channel = event.getGuild().getTextChannelById(ticket.channelId);
         if (channel == null) {
-            event.replyEmbeds(EmbedUtils.errorEmbed("Ticket Not Found",
-                    "This ticket is no longer active.").build())
+            event.replyEmbeds(texts.error("not-active").build())
                 .setEphemeral(true).queue();
             return;
         }
 
         if (add) {
             if (ticket.participants.containsKey(target.getId())) {
-                event.replyEmbeds(EmbedUtils.warningEmbed("Already Added",
-                        target.getAsMention() + " is already part of this ticket.").build())
+                event.replyEmbeds(texts.warning("member-already-added", "%member%", target.getAsMention()).build())
                     .setEphemeral(true).queue();
                 return;
             }
@@ -669,60 +690,72 @@ public class TicketModule extends Module {
             channel.upsertPermissionOverride(target)
                 .setAllowed(Permission.VIEW_CHANNEL, Permission.MESSAGE_SEND)
                 .queue();
-            event.replyEmbeds(EmbedUtils.successEmbed("Member Added",
-                    target.getAsMention() + " was added to the ticket.").build()).queue();
-            channel.sendMessage(target.getAsMention() + " was added to this ticket by "
-                + member.getEffectiveName()).queue();
+            event.replyEmbeds(texts.success("member-added", "%member%", target.getAsMention()).build()).queue();
+            channel.sendMessage(target.getAsMention()).queue(); // so that they get a notification
             logTicketAction(ticket.id, "participant-added", member.getEffectiveName());
         } else {
             if (ticket.participants.remove(target.getId()) == null) {
-                event.replyEmbeds(EmbedUtils.errorEmbed("Not A Participant",
-                        target.getAsMention() + " is not part of this ticket.").build())
+                event.replyEmbeds(texts.error("member-not-added", "%member%", target.getAsMention()).build())
                     .setEphemeral(true).queue();
                 return;
             }
             channel.upsertPermissionOverride(target)
                 .setDenied(Permission.VIEW_CHANNEL)
                 .queue();
-            event.replyEmbeds(EmbedUtils.successEmbed("Member Removed",
-                    target.getAsMention() + " was removed from the ticket.").build()).queue();
+            event.replyEmbeds(texts.success("member-removed", "%member%", target.getAsMention()).build()).queue();
             logTicketAction(ticket.id, "participant-removed", member.getEffectiveName());
         }
         refreshWelcomeMessage(ticket);
         saveActiveTickets();
     }
 
-    private String checkTicketLimits(String userId, String typeId) {
-        if (creationCooldownSeconds > 0) {
-            Long last = creationCooldowns.get(userId);
-            if (last != null) {
-                long remaining = (last + creationCooldownSeconds * 1000L) - System.currentTimeMillis();
-                if (remaining > 0) {
-                    return "cooldown:" + ((remaining + 999) / 1000);
-                }
-            }
+    /** Why a ticket cannot be opened: the message in config.yml and its placeholders. */
+    static final class Refusal {
+        final String message;
+        final String[] values;
+
+        Refusal(String message, String... values) {
+            this.message = message;
+            this.values = values;
         }
-        int perTypeLimit = typeId != null ? maxOpenPerType.getOrDefault(typeId, 0) : 0;
-        if (perTypeLimit > 0) {
+    }
+
+    private Refusal checkLimits(String userId, TicketType type) {
+        if (userTicketCount.getOrDefault(userId, 0) >= maxOpenTickets) {
+            return new Refusal("limit-reached", "%max%", String.valueOf(maxOpenTickets));
+        }
+        Long last = creationCooldowns.get(userId);
+        if (type.cooldownSeconds > 0 && last != null) {
+            long remaining = last + type.cooldownSeconds * 1000L - System.currentTimeMillis();
+            if (remaining > 0) return new Refusal("cooldown", "%seconds%", String.valueOf((remaining + 999) / 1000));
+        }
+        if (type.maxOpen > 0) {
             long count = activeTickets.values().stream()
-                .filter(t -> userId.equals(t.userId))
-                .filter(t -> t.type != null && typeId.equals(t.type.id))
-                .count();
-            if (count >= perTypeLimit) {
-                return "type:" + typeId + ":" + perTypeLimit;
+                .filter(ticket -> userId.equals(ticket.userId) && ticket.type != null && type.id.equals(ticket.type.id)).count();
+            if (count >= type.maxOpen) {
+                return new Refusal("type-limit-reached", "%type%", type.label, "%max%", String.valueOf(type.maxOpen));
             }
         }
         return null;
     }
 
-    private String formatLimitError(String limitError) {
-        if (limitError.startsWith("cooldown:")) {
-            return "Please wait " + limitError.substring("cooldown:".length())
-                + " more second(s) before creating another ticket.";
+    private Refusal checkMember(Member member, TicketType type) {
+        Refusal refusal = checkLimits(member.getId(), type);
+        if (refusal != null) return refusal;
+        if (!type.requiredRoles.isEmpty() && !memberHasRole(member, type.requiredRoles)) {
+            return new Refusal("role-required", "%type%", type.label, "%roles%", roleNames(member.getGuild(), type.requiredRoles));
         }
-        String[] parts = limitError.split(":", 3);
-        String label = resolveTicketType(parts[1]).label;
-        return "You already have the maximum number of open '" + label + "' tickets (" + parts[2] + ").";
+        if (memberHasRole(member, type.blockedRoles)) return new Refusal("role-blocked", "%type%", type.label);
+        return null;
+    }
+
+    private String roleNames(Guild guild, List<String> specs) {
+        List<String> names = new ArrayList<>();
+        for (String spec : specs) {
+            Role role = resolveRole(guild, spec);
+            names.add(role != null ? role.getName() : spec);
+        }
+        return String.join(", ", names);
     }
 
     @Override
@@ -770,13 +803,14 @@ public class TicketModule extends Module {
         debug(message);
     }
 
-    private void loadConfiguration() {
-        ConfigurationSection config = getConfig() != null ? getConfig() : new org.bukkit.configuration.MemoryConfiguration();
+    void loadConfiguration() {
+        config = getConfig() != null ? getConfig() : new org.bukkit.configuration.MemoryConfiguration();
+        texts.load(config);
 
         ticketCategoryName = config.getString("ticket-category", "Support Tickets");
-        ticketChannelName = config.getString("ticket-panel-channel", config.getString("transcript-channel", "ticket-logs"));
+        ticketChannelName = config.getString("ticket-panel-channel", "create-ticket");
         transcriptChannelName = config.getString("transcript-channel", "ticket-logs");
-        supportRoleName = config.getString("support-role", "Support");
+        supportRoles = roles(config, "support-role", List.of("Support"));
         maxOpenTickets = config.getInt("max-open-tickets", 3);
         autoCloseInactive = config.getInt("auto-close-hours", 48) > 0;
         inactiveHours = config.getInt("auto-close-hours", 48);
@@ -785,50 +819,8 @@ public class TicketModule extends Module {
         autoCloseWarningMinutes = config.getInt("auto-close-warning-minutes", 60);
         playerCanClose = config.getBoolean("player-close", true);
         saveTranscript = config.getBoolean("save-transcript", true);
-        closeDeleteDelaySeconds = config.getInt("close-delete-delay-seconds", 10);
-        channelNameFormat = config.getString("channel-name-format", "ticket-%id%");
-        channelTopicFormat = config.getString("channel-topic-format",
-            "Support ticket for %user% | MC: %minecraft% | Priority: %priority% | Type: %type%");
-
-        panelTitle = config.getString("panel.title", "Support Tickets");
-        panelDescription = config.getString("panel.description",
-            "Create a ticket for help from staff.\n\n"
-                + "• Max %max_tickets% open tickets per user\n"
-                + "• Tickets close after %auto_close_hours% hours of inactivity\n"
-                + "• Be respectful to support staff");
-        panelColorHex = config.getString("panel.color", "");
-        panelFooter = config.getString("panel.footer", "XDiscordUltimate Tickets");
-        panelImage = config.getString("panel.image", "");
-        panelThumbnail = config.getString("panel.thumbnail", "");
-        panelButtonLabel = config.getString("panel.button-label", "Create Ticket");
-        panelButtonEmoji = config.getString("panel.button-emoji", "🎫");
-        panelButtonStyle = config.getString("panel.button-style", "PRIMARY");
-        panelMode = config.getString("panel.mode", "buttons");
-        panelSelectPlaceholder = config.getString("panel.select-placeholder", "Select a ticket type");
-
-        welcomeTitle = config.getString("welcome.title", "Ticket #%id% - %priority%");
-        welcomeDescription = config.getString("welcome.description",
-            "Welcome %user%!\n\n"
-                + "**Type:** %type%\n"
-                + "**Subject:** %subject%\n"
-                + "**Minecraft:** %minecraft%\n"
-                + "**Priority:** %priority%\n"
-                + "%description%\n"
-                + "A support team member will be with you shortly.\n"
-                + "Please describe your issue in detail.");
-        welcomeColorHex = config.getString("welcome.color", "");
-        welcomeFooter = config.getString("welcome.footer", "XDiscordUltimate Tickets");
-        welcomeThumbnail = config.getString("welcome.thumbnail", "https://minotar.net/helm/%minecraft%/64.png");
-        welcomeShowInfoField = config.getBoolean("welcome.show-info-field", true);
-
-        closeButtonLabel = config.getString("buttons.close-label", "Close Ticket");
-        closeButtonEmoji = config.getString("buttons.close-emoji", "🔒");
-        claimButtonLabel = config.getString("buttons.claim-label", "Claim Ticket");
-        claimButtonEmoji = config.getString("buttons.claim-emoji", "✋");
-
         confirmClose = config.getBoolean("close-confirmation", true);
         inGameReplies = config.getBoolean("in-game-replies", true);
-        creationCooldownSeconds = config.getInt("creation-cooldown-seconds", 60);
         feedbackEnabled = config.getBoolean("feedback-enabled", true);
         transcriptFormat = config.getString("transcript-format", "text");
         maxOpenPerType.clear();
@@ -841,7 +833,7 @@ public class TicketModule extends Module {
 
         loadPriorityOverrides(config.getConfigurationSection("priorities"));
         loadTicketTypes(config.getConfigurationSection("types"));
-        loadPanels(config);
+        loadPanels();
 
         debug("Ticket category: " + ticketCategoryName + ", types: " + ticketTypes.keySet());
     }
@@ -878,77 +870,98 @@ public class TicketModule extends Module {
                 ConfigurationSection entry = section.getConfigurationSection(id);
                 if (entry == null) continue;
                 String safeId = id.toLowerCase().replaceAll("[^a-z0-9_-]", "_");
-                TicketType type = new TicketType(safeId, entry.getString("label", id));
-                type.emoji = entry.getString("emoji", panelButtonEmoji);
-                type.style = entry.getString("style", panelButtonStyle);
-                type.category = entry.getString("category", ticketCategoryName);
-                type.supportRole = entry.getString("support-role", supportRoleName);
-                type.channelNameFormat = entry.getString("channel-name-format", channelNameFormat);
-                type.subject = entry.getString("subject", entry.getString("label", "General Support"));
-                type.welcomeTitle = entry.getString("welcome-title", null);
-                type.welcomeDescription = entry.getString("welcome-description", null);
-                type.color = entry.getString("color", null);
-                type.guiMaterial = entry.getString("gui-material", "PAPER");
-                type.optionDescription = entry.getString("description", "");
-                type.pingRole = entry.getString("ping-role", "");
-                type.transcriptChannel = entry.getString("transcript-channel", "");
-                type.autoCloseHours = entry.getInt("auto-close-hours", -1);
-                for (String question : entry.getStringList("questions")) {
-                    if (question != null && !question.trim().isEmpty() && type.questions.size() < 5) {
-                        type.questions.add(question.trim());
-                    }
-                }
-                ticketTypes.put(safeId, type);
+                ticketTypes.put(safeId, readType(new TicketType(safeId, entry.getString("label", id)), entry));
             }
         }
         if (ticketTypes.isEmpty()) {
-            TicketType type = new TicketType("default", panelButtonLabel);
-            type.emoji = panelButtonEmoji;
-            type.style = panelButtonStyle;
-            type.category = ticketCategoryName;
-            type.supportRole = supportRoleName;
-            type.channelNameFormat = channelNameFormat;
-            type.subject = "General Support";
-            ticketTypes.put("default", type);
+            ticketTypes.put("default", readType(new TicketType("default", config.getString("panel.button-label", "Create Ticket")),
+                new org.bukkit.configuration.MemoryConfiguration()));
         }
     }
 
-    private void loadPanels(ConfigurationSection ticketsRoot) {
-        panels.panels.clear();
-        ConfigurationSection section = ticketsRoot != null
-            ? ticketsRoot.getConfigurationSection("panels") : null;
+    /** Read the settings of a type. What it does not set is taken from the settings for all tickets. */
+    private TicketType readType(TicketType type, ConfigurationSection entry) {
+        type.emoji = entry.getString("emoji", config.getString("panel.button-emoji", "🎫"));
+        type.style = entry.getString("style", config.getString("panel.button-style", "PRIMARY"));
+        type.category = entry.getString("category", ticketCategoryName);
+        type.subject = entry.getString("subject", entry.getString("label", "General Support"));
+        type.guiMaterial = entry.getString("gui-material", "PAPER");
+        type.optionDescription = entry.getString("description", "");
+        type.transcriptChannel = entry.getString("transcript-channel", "");
+        type.autoCloseHours = entry.getInt("auto-close-hours", -1);
 
+        type.supportRoles = roles(entry, "support-role", supportRoles);
+        type.pingRoles = roles(entry, "ping-role", roles(config, "ping-role", List.of()));
+        type.requiredRoles = roles(entry, "required-role", roles(config, "required-role", List.of()));
+        type.blockedRoles = roles(entry, "blocked-role", roles(config, "blocked-role", List.of()));
+        type.pingMessage = setting(entry, "ping-message");
+
+        type.channelNameFormat = entry.getString("channel-name-format", config.getString("channel-name-format", "ticket-%id%"));
+        type.channelTopicFormat = setting(entry, "channel-topic-format");
+        type.claimedNameFormat = setting(entry, "claimed-channel-name-format");
+        type.closedNameFormat = setting(entry, "closed-channel-name-format");
+        type.closedCategory = setting(entry, "closed-category");
+
+        type.priority = TicketPriority.fromString(entry.getString("default-priority", config.getString("default-priority", "MEDIUM")));
+        type.maxOpen = entry.getInt("max-open-tickets", maxOpenPerType.getOrDefault(type.id, 0));
+        type.cooldownSeconds = entry.getInt("creation-cooldown-seconds", config.getInt("creation-cooldown-seconds", 60));
+        type.deleteDelaySeconds = entry.getInt("close-delete-delay-seconds", config.getInt("close-delete-delay-seconds", 10));
+
+        type.welcome = EmbedTemplate.read(entry, "welcome.", EmbedTemplate.read(config, "welcome.", null));
+        type.welcome.override("title", entry.getString("welcome-title"));
+        type.welcome.override("description", entry.getString("welcome-description"));
+        type.welcome.override("color", entry.getString("color"));
+        type.questions = TicketQuestion.read(entry);
+        return type;
+    }
+
+    String setting(String key, String fallback) {
+        return config.getString(key, fallback);
+    }
+
+    /** A setting of a type, or the one for all tickets. */
+    private String setting(ConfigurationSection entry, String key) {
+        String value = entry.getString(key);
+        if (value == null) value = config.getString(key);
+        return value == null ? "" : value;
+    }
+
+    /** Role names or IDs, written as a list or as one text with commas. */
+    static List<String> roles(ConfigurationSection section, String key, List<String> fallback) {
+        List<String> values = section.isList(key) ? section.getStringList(key)
+            : section.isSet(key) || section.getString(key) != null ? List.of(String.valueOf(section.get(key)).split(",")) : null;
+        if (values == null) return fallback;
+        List<String> roles = new ArrayList<>();
+        for (String value : values) {
+            if (!value.trim().isEmpty()) roles.add(value.trim());
+        }
+        return roles;
+    }
+
+    private void loadPanels() {
+        panels.panels.clear();
+        ConfigurationSection section = config.getConfigurationSection("panels");
         if (section == null || section.getKeys(false).isEmpty()) {
-            PanelConfig panel = new PanelConfig("default");
-            panel.title = panelTitle;
-            panel.description = panelDescription;
-            panel.color = panelColorHex;
-            panel.image = panelImage;
-            panel.thumbnail = panelThumbnail;
-            panel.footer = panelFooter;
-            panel.mode = panelMode;
-            panel.selectPlaceholder = panelSelectPlaceholder;
-            panels.panels.put("default", panel);
+            panels.panels.put("default", readPanel("default", new org.bukkit.configuration.MemoryConfiguration()));
             return;
         }
-
         for (String id : section.getKeys(false)) {
             ConfigurationSection entry = section.getConfigurationSection(id);
             if (entry == null) continue;
             String safeId = id.toLowerCase().replaceAll("[^a-z0-9_-]", "_");
-            PanelConfig panel = new PanelConfig(safeId);
-            panel.channelSpec = entry.getString("channel", "");
-            panel.mode = entry.getString("mode", panelMode);
-            panel.title = entry.getString("title", panelTitle);
-            panel.description = entry.getString("description", panelDescription);
-            panel.color = entry.getString("color", panelColorHex);
-            panel.image = entry.getString("image", panelImage);
-            panel.thumbnail = entry.getString("thumbnail", panelThumbnail);
-            panel.footer = entry.getString("footer", panelFooter);
-            panel.selectPlaceholder = entry.getString("select-placeholder", panelSelectPlaceholder);
-            panel.typeIds.addAll(entry.getStringList("types"));
-            panels.panels.put(safeId, panel);
+            panels.panels.put(safeId, readPanel(safeId, entry));
         }
+    }
+
+    private PanelConfig readPanel(String id, ConfigurationSection entry) {
+        PanelConfig panel = new PanelConfig(id);
+        panel.channelSpec = entry.getString("channel", "");
+        panel.mode = entry.getString("mode", config.getString("panel.mode", "buttons"));
+        panel.selectPlaceholder = entry.getString("select-placeholder", config.getString("panel.select-placeholder", "Select a ticket type"));
+        panel.buttonsPerRow = Math.max(1, Math.min(5, entry.getInt("buttons-per-row", config.getInt("panel.buttons-per-row", 5))));
+        panel.embed = EmbedTemplate.read(entry, "", EmbedTemplate.read(config, "panel.", null));
+        panel.typeIds.addAll(entry.getStringList("types"));
+        return panel;
     }
 
     TicketType defaultTicketType() {
@@ -971,7 +984,7 @@ public class TicketModule extends Module {
      * Create a new ticket
      */
     public void createTicket(Player player, String subject) {
-        createTicket(player, subject, TicketPriority.MEDIUM);
+        createTicket(player, subject, defaultTicketType().priority);
     }
 
     public void createTicket(Player player, String subject, TicketPriority priority) {
@@ -990,11 +1003,10 @@ public class TicketModule extends Module {
     String whyNoTicket(Player player, TicketType type) {
         String userId = plugin.getAdminUtils().getDiscordId(player);
         if (userId == null) return null; // createTicket explains how to link
-        if (userTicketCount.getOrDefault(userId, 0) >= maxOpenTickets) {
-            return "You have reached the maximum number of open tickets (" + maxOpenTickets + ").";
-        }
-        String limitError = checkTicketLimits(userId, type.id);
-        return limitError == null ? null : formatLimitError(limitError);
+        Guild guild = isDiscordReady() ? plugin.getDiscordManager().getMainGuild() : null;
+        Member member = guild == null ? null : guild.getMemberById(userId);
+        Refusal refusal = member == null ? checkLimits(userId, type) : checkMember(member, type);
+        return refusal == null ? null : texts.text(refusal.message, refusal.values);
     }
 
     public void openTicketGui(Player player) {
@@ -1029,18 +1041,18 @@ public class TicketModule extends Module {
                     return;
                 }
                 TicketType finalType = type != null ? type : defaultTicketType();
-                String limitError = checkTicketLimits(userId, finalType.id);
-                if (limitError != null) {
-                    SchedulerCompat.runTask(plugin, () ->
-                        plugin.getMessageManager().sendRawMessage(player, "&c" + formatLimitError(limitError)));
-                    return;
-                }
-
                 Guild guild = plugin.getDiscordManager() == null || !plugin.getDiscordManager().isReady()
                     ? null : plugin.getDiscordManager().getMainGuild();
-                if (guild == null || guild.getMemberById(userId) == null) {
+                Member member = guild == null ? null : guild.getMemberById(userId);
+                if (member == null) {
                     SchedulerCompat.runTask(plugin, () ->
                         plugin.getMessageManager().sendError(player, "errors.ticket-create-failed"));
+                    return;
+                }
+                Refusal refusal = checkMember(member, finalType);
+                if (refusal != null) {
+                    String text = texts.text(refusal.message, refusal.values);
+                    SchedulerCompat.runTask(plugin, () -> plugin.getMessageManager().sendRawMessage(player, "&c" + text));
                     return;
                 }
 
@@ -1085,30 +1097,40 @@ public class TicketModule extends Module {
             byId = plugin.getDiscordManager().getTextChannelById(value);
             if (byId != null) return byId;
         }
-        return guild.getTextChannelsByName(value, true).stream().findFirst().orElse(null);
+        String name = channelName(value);
+        return guild.getTextChannels().stream().filter(channel -> name.equals(channelName(channel.getName()))).findFirst().orElse(null);
     }
 
-    private boolean memberHasRole(Member member, String roleSpec) {
-        if (member == null || roleSpec == null || roleSpec.trim().isEmpty()) return false;
-        String value = roleSpec.trim();
-        if (value.matches("\\d+")) {
-            return member.getRoles().stream().anyMatch(role -> role.getId().equals(value));
-        }
-        return member.getRoles().stream().anyMatch(role -> role.getName().equalsIgnoreCase(value));
+    /** Discord writes the name of a new text channel in small letters and with dashes. */
+    static String channelName(String name) {
+        return name.trim().replaceFirst("^#", "").toLowerCase(java.util.Locale.ROOT).replaceAll("[\\s-]+", "-");
     }
 
-    private void notifyTicketFailure(String userId, String minecraftName, String reason) {
+    private static boolean memberHasRole(Member member, List<String> roles) {
+        return member != null && member.getRoles().stream().anyMatch(role -> roles.stream()
+            .anyMatch(wanted -> wanted.equals(role.getId()) || wanted.equalsIgnoreCase(role.getName())));
+    }
+
+    private void notifyTicketFailure(String userId, String minecraftName, String message, String... values) {
+        String text = texts.text(message, values);
         SchedulerCompat.runTask(plugin, () -> {
             Player player = minecraftName == null ? null : plugin.getServer().getPlayerExact(minecraftName);
-            if (player != null) {
-                plugin.getMessageManager().sendRawMessage(player, "&cYour ticket could not be created: " + reason);
-            }
+            if (player != null) plugin.getMessageManager().sendRawMessage(player, "&c" + text);
         });
-        Guild guild = plugin.getDiscordManager() != null ? plugin.getDiscordManager().getMainGuild() : null;
-        if (guild == null) return;
-        TextChannel panel = panels.resolvePanelChannel(guild);
-        if (panel == null) return;
-        panel.sendMessage("<@" + userId + "> Your ticket could not be created: " + reason).queue();
+        Guild guild = isDiscordReady() ? plugin.getDiscordManager().getMainGuild() : null;
+        TextChannel channel = guild == null ? null : panels.findPanelChannel(guild);
+        if (channel == null) return;
+        channel.sendMessage("<@" + userId + ">").addEmbeds(texts.error(message, values).build())
+            .queue(sent -> sent.delete().queueAfter(60, TimeUnit.SECONDS, deleted -> {}, failure -> {}), failure -> {});
+    }
+
+    private List<Role> resolveRoles(Guild guild, List<String> specs) {
+        List<Role> roles = new ArrayList<>();
+        for (String spec : specs) {
+            Role role = resolveRole(guild, spec);
+            if (role != null && !roles.contains(role)) roles.add(role);
+        }
+        return roles;
     }
 
     private Role resolveRole(Guild guild, String idOrName) {
@@ -1122,7 +1144,7 @@ public class TicketModule extends Module {
     }
     
     private void createDiscordTicket(String userId, String minecraftName, String subject) {
-        createDiscordTicket(userId, minecraftName, subject, TicketPriority.MEDIUM, defaultTicketType());
+        createDiscordTicket(userId, minecraftName, subject, defaultTicketType().priority, defaultTicketType());
     }
 
     private void createDiscordTicket(String userId, String minecraftName, String subject, TicketPriority priority) {
@@ -1134,7 +1156,7 @@ public class TicketModule extends Module {
         createDiscordTicket(userId, minecraftName, subject, priority, type, null);
     }
 
-    private void createDiscordTicket(String userId, String minecraftName, String subject,
+    private void createDiscordTicket(String userId, String minecraftName, String fullSubject,
                                      TicketPriority priority, TicketType type, List<String> answers) {
         Guild guild = plugin.getDiscordManager().getMainGuild();
         if (guild == null) return;
@@ -1144,13 +1166,14 @@ public class TicketModule extends Module {
 
         final TicketPriority finalPriority = priority != null ? priority : TicketPriority.MEDIUM;
         final TicketType finalType = type != null ? type : defaultTicketType();
+        final String subject = limit(fullSubject, 100);
 
         // Get Minecraft UUID for database operations
         plugin.getDatabaseManager().getMinecraftUuid(userId)
             .thenAccept(minecraftUuid -> {
                 if (minecraftUuid == null) {
                     warning("Ticket not created for " + member.getEffectiveName() + ": no linked Minecraft account");
-                    notifyTicketFailure(userId, minecraftName, "your Minecraft account is not linked.");
+                    notifyTicketFailure(userId, minecraftName, "not-verified");
                     return;
                 }
 
@@ -1158,10 +1181,10 @@ public class TicketModule extends Module {
                 plugin.getDatabaseManager().getOpenTicketsCount(minecraftUuid)
                     .thenAccept(openCount -> {
                         if (openCount >= maxOpenTickets) {
-                            notifyTicketFailure(userId, minecraftName, "you already have the maximum number of open tickets.");
+                            notifyTicketFailure(userId, minecraftName, "limit-reached", "%max%", String.valueOf(maxOpenTickets));
                             return;
                         }
-                        if (checkTicketLimits(userId, finalType.id) != null) {
+                        if (checkLimits(userId, finalType) != null) {
                             return; // Already handled in button interaction
                         }
 
@@ -1170,7 +1193,7 @@ public class TicketModule extends Module {
                             .thenAccept(dbTicketId -> {
                                 if (dbTicketId <= 0) {
                                     plugin.getLogger().severe("Failed to create ticket in database");
-                                    notifyTicketFailure(userId, minecraftName, "the ticket could not be saved. Please try again.");
+                                    notifyTicketFailure(userId, minecraftName, "create-failed");
                                     return;
                                 }
                                 
@@ -1181,22 +1204,34 @@ public class TicketModule extends Module {
                             .exceptionally(throwable -> {
                                 warning("Could not create ticket for " + member.getEffectiveName()
                                     + ": " + throwable.getMessage());
-                                notifyTicketFailure(userId, minecraftName, "the ticket could not be saved. Please try again.");
+                                notifyTicketFailure(userId, minecraftName, "create-failed");
                                 return null;
                             });
                     })
                     .exceptionally(throwable -> {
                         warning("Could not read the open ticket count for " + member.getEffectiveName()
                             + ": " + throwable.getMessage());
-                        notifyTicketFailure(userId, minecraftName, "the database did not answer. Please try again.");
+                        notifyTicketFailure(userId, minecraftName, "create-failed");
                         return null;
                     });
             })
             .exceptionally(throwable -> {
                 warning("Could not read the linked account of " + member.getEffectiveName() + ": " + throwable.getMessage());
-                notifyTicketFailure(userId, minecraftName, "the database did not answer. Please try again.");
+                notifyTicketFailure(userId, minecraftName, "create-failed");
                 return null;
             });
+    }
+
+    /** What the bot needs in a channel that is hidden from everyone. It can only pass on what it has itself. */
+    private static EnumSet<Permission> botPermissions(Guild guild) {
+        EnumSet<Permission> needed = EnumSet.of(Permission.VIEW_CHANNEL, Permission.MESSAGE_SEND, Permission.MESSAGE_HISTORY,
+            Permission.MESSAGE_EMBED_LINKS, Permission.MESSAGE_ATTACH_FILES, Permission.MANAGE_CHANNEL);
+        needed.removeIf(permission -> !guild.getSelfMember().hasPermission(permission));
+        return needed;
+    }
+
+    static String limit(String text, int length) {
+        return EmbedTemplate.limit(text, length);
     }
 
     private void createDiscordChannel(Guild guild, Member member, String userId, String minecraftName,
@@ -1204,39 +1239,32 @@ public class TicketModule extends Module {
                                        List<String> answers) {
         TicketPriority finalPriority = priority != null ? priority : TicketPriority.MEDIUM;
         TicketType finalType = type != null ? type : defaultTicketType();
-
-        Map<String, String> channelPlaceholders = new HashMap<>();
-        channelPlaceholders.put("%id%", String.valueOf(dbTicketId));
-        channelPlaceholders.put("%type%", finalType.label);
-        channelPlaceholders.put("%minecraft%", minecraftName);
-        channelPlaceholders.put("%user%", member.getEffectiveName());
-        channelPlaceholders.put("%subject%", subject);
-        channelPlaceholders.put("%priority%", finalPriority.label);
-
-        String channelName = applyPlaceholders(finalType.channelNameFormat, channelPlaceholders);
-        if (channelName.length() > 100) channelName = channelName.substring(0, 100);
+        Ticket ticket = new Ticket(String.valueOf(dbTicketId), userId, minecraftName, subject, "");
+        ticket.priority = finalPriority;
+        ticket.type = finalType;
+        if (answers != null) ticket.answers.addAll(answers);
 
         // Create ticket channel
         Category category = getOrCreateCategory(guild, finalType.category);
         TextChannel ticketChannel;
         try {
-            ticketChannel = guild.createTextChannel(channelName)
+            ticketChannel = guild.createTextChannel(channelNameOf(ticket, finalType.channelNameFormat))
                 .setParent(category)
-                .setTopic(applyPlaceholders(channelTopicFormat, channelPlaceholders))
+                .setTopic(topicOf(ticket))
                 .addPermissionOverride(guild.getPublicRole(), null, EnumSet.of(Permission.VIEW_CHANNEL))
+                .addPermissionOverride(guild.getSelfMember(), botPermissions(guild), null)
                 .addPermissionOverride(member, EnumSet.of(Permission.VIEW_CHANNEL, Permission.MESSAGE_SEND), null)
                 .complete();
         } catch (Exception e) {
             warning("Could not create a channel for ticket #" + dbTicketId + ": " + e.getMessage());
             plugin.getDatabaseManager().closeTicket(dbTicketId);
-            notifyTicketFailure(userId, minecraftName, "the ticket channel could not be created. Please contact an administrator.");
+            notifyTicketFailure(userId, minecraftName, "channel-failed");
             return;
         }
 
-        // Add support role permissions
-        Role supportRole = resolveRole(guild, finalType.supportRole);
-        if (supportRole != null) {
-            ticketChannel.upsertPermissionOverride(supportRole)
+        List<Role> supporters = resolveRoles(guild, finalType.supportRoles);
+        for (Role role : supporters) {
+            ticketChannel.upsertPermissionOverride(role)
                 .setAllowed(Permission.VIEW_CHANNEL, Permission.MESSAGE_SEND, Permission.MESSAGE_MANAGE)
                 .queue();
         }
@@ -1244,42 +1272,38 @@ public class TicketModule extends Module {
         // Update database with channel ID
         plugin.getDatabaseManager().updateTicketChannel(dbTicketId, ticketChannel.getId());
 
-        // Create ticket object
-        Ticket ticket = new Ticket(String.valueOf(dbTicketId), userId, minecraftName, subject, ticketChannel.getId());
+        ticket.channelId = ticketChannel.getId();
         ticket.dbId = dbTicketId;
-        ticket.priority = finalPriority;
-        ticket.type = finalType;
-        if (answers != null) {
-            ticket.answers.addAll(answers);
-        }
         activeTickets.put(String.valueOf(dbTicketId), ticket);
         channelToTicket.put(ticketChannel.getId(), String.valueOf(dbTicketId));
         userTicketCount.merge(userId, 1, Integer::sum);
         creationCooldowns.put(userId, System.currentTimeMillis());
 
         // Send welcome message
-        EmbedBuilder welcomeEmbed = buildWelcomeEmbed(ticket);
         setActionButtons(ticket);
-
-        ticketChannel.sendMessageEmbeds(welcomeEmbed.build())
-            .setActionRow(new ArrayList<>(ticket.welcomeButtons))
+        ticketChannel.sendMessage(buildWelcome(ticket))
             .queue(sentMessage -> {
                 ticket.welcomeMessageId = sentMessage.getId();
                 saveActiveTickets();
                 debug("Captured welcome message id " + ticket.welcomeMessageId + " for ticket #" + ticket.id);
+                if (config.getBoolean("welcome.pin", false)
+                    && guild.getSelfMember().hasPermission(ticketChannel, Permission.MESSAGE_MANAGE)) {
+                    sentMessage.pin().queue(null, failure -> {});
+                }
             });
 
-        // Notify support role
-        if (supportRole != null) {
-            ticketChannel.sendMessage(supportRole.getAsMention() + " - New ticket created! (" + finalPriority.label + ")").queue();
+        // Tell the staff
+        List<Role> pinged = config.getBoolean("ping-support", true) ? new ArrayList<>(supporters) : new ArrayList<>();
+        for (Role role : resolveRoles(guild, finalType.pingRoles)) {
+            if (!pinged.contains(role)) pinged.add(role);
         }
-        if (finalType.pingRole != null && !finalType.pingRole.isEmpty()
-            && (supportRole == null || (!finalType.pingRole.equals(supportRole.getId())
-                && !finalType.pingRole.equalsIgnoreCase(supportRole.getName())))) {
-            Role pingRole = resolveRole(guild, finalType.pingRole);
-            if (pingRole != null) {
-                ticketChannel.sendMessage(pingRole.getAsMention() + " - New " + finalType.label + " ticket").queue();
-            }
+        if (!pinged.isEmpty()) {
+            Map<String, String> values = placeholders(ticket);
+            List<String> mentions = new ArrayList<>();
+            for (Role role : pinged) mentions.add(role.getAsMention());
+            values.put("%roles%", String.join(" ", mentions));
+            String ping = limit(applyPlaceholders(finalType.pingMessage, values), 2000);
+            if (!ping.isBlank()) ticketChannel.sendMessage(ping).queue();
         }
 
         // Log ticket creation
@@ -1308,16 +1332,34 @@ public class TicketModule extends Module {
             });
     }
 
-    private Button buildActionButton(String style, String customId, String label, String emoji) {
-        Button button = createButton(style, customId, label);
-        if (button == null) button = Button.secondary(customId, label);
-        if (emoji != null && !emoji.isEmpty()) {
-            try {
-                button = button.withEmoji(Emoji.fromUnicode(emoji));
-            } catch (Exception ignored) {
-            }
+    /** One of the buttons in config.yml, such as "close" with close-label, close-emoji and close-style. */
+    private Button configuredButton(String customId, String name) {
+        String label = config.getString("buttons." + name + "-label", "");
+        String emoji = config.getString("buttons." + name + "-emoji", "");
+        String style = config.getString("buttons." + name + "-style", "SECONDARY");
+        // Discord needs a label or an emoji
+        Button button = createButton(style, customId, label.isBlank() ? customId : limit(label, 80));
+        if (button == null) button = Button.secondary(customId, label.isBlank() ? customId : limit(label, 80));
+        if (emoji(emoji) != null) button = button.withEmoji(emoji(emoji));
+        return label.isBlank() && emoji(emoji) != null ? Button.of(button.getStyle(), customId, emoji(emoji)) : button;
+    }
+
+    /** A normal emoji, or one of the server such as <:name:id>. Returns null for an empty or broken one. */
+    static Emoji emoji(String text) {
+        if (text == null || text.trim().isEmpty()) return null;
+        try {
+            return Emoji.fromFormatted(text.trim());
+        } catch (Exception e) {
+            return null;
         }
-        return button;
+    }
+
+    static List<net.dv8tion.jda.api.interactions.components.ActionRow> rows(List<Button> buttons, int perRow) {
+        List<net.dv8tion.jda.api.interactions.components.ActionRow> rows = new ArrayList<>();
+        for (int i = 0; i < buttons.size() && rows.size() < 5; i += perRow) {
+            rows.add(net.dv8tion.jda.api.interactions.components.ActionRow.of(buttons.subList(i, Math.min(buttons.size(), i + perRow))));
+        }
+        return rows;
     }
     
     private class TicketListener extends ListenerAdapter {
@@ -1340,10 +1382,10 @@ public class TicketModule extends Module {
             } else if (buttonId.equals("close_ticket")) {
                 handleCloseTicket(event);
             } else if (buttonId.equals("close_ticket_confirm")) {
-                resolveTicketChannel(event.getChannel().getId(), ticketId -> confirmedClose(event, ticketId, null), () -> { });
+                resolveTicketChannel(event.getChannel().getId(), ticketId -> confirmedClose(event, ticketId, null), () -> notATicket(event));
             } else if (buttonId.equals("close_ticket_reason")) {
-                event.replyModal(Modal.create("close_ticket_reason", "Close ticket")
-                    .addActionRow(TextInput.create("reason", "Reason", TextInputStyle.PARAGRAPH).setMaxLength(500).build())
+                event.replyModal(Modal.create("close_ticket_reason", limit(texts.read("close-reason").get("title"), Modal.MAX_TITLE_LENGTH))
+                    .addActionRow(TextInput.create("reason", limit(texts.read("close-reason").get("description"), 45), TextInputStyle.PARAGRAPH).setMaxLength(500).build())
                     .build()).queue();
             } else if (buttonId.equals("claim_ticket")) {
                 handleClaimTicket(event);
@@ -1367,7 +1409,7 @@ public class TicketModule extends Module {
             String modalId = event.getModalId();
             if (modalId.equals("close_ticket_reason") && event.getMember() != null) {
                 String reason = event.getValue("reason").getAsString().trim();
-                resolveTicketChannel(event.getChannel().getId(), ticketId -> confirmedClose(event, ticketId, reason), () -> { });
+                resolveTicketChannel(event.getChannel().getId(), ticketId -> confirmedClose(event, ticketId, reason), () -> notATicket(event));
                 return;
             }
             if (!modalId.startsWith("ticket_questions")) return;
@@ -1403,18 +1445,9 @@ public class TicketModule extends Module {
         String userId = member.getId();
         final TicketType type = resolveTicketType(typeId);
 
-        // Check ticket limit
-        int currentTickets = userTicketCount.getOrDefault(userId, 0);
-        if (currentTickets >= maxOpenTickets) {
-            event.replyEmbeds(EmbedUtils.errorEmbed("Limit Reached",
-                    "You have reached the maximum number of open tickets (" + maxOpenTickets + ").").build())
-                .setEphemeral(true).queue();
-            return;
-        }
-        String limitError = checkTicketLimits(userId, type.id);
-        if (limitError != null) {
-            event.replyEmbeds(EmbedUtils.errorEmbed("Limit Reached",
-                    formatLimitError(limitError)).build())
+        Refusal refusal = checkMember(member, type);
+        if (refusal != null) {
+            event.replyEmbeds(texts.error(refusal.message, refusal.values).build())
                 .setEphemeral(true).queue();
             return;
         }
@@ -1428,51 +1461,32 @@ public class TicketModule extends Module {
         plugin.getDatabaseManager().getMinecraftName(userId)
             .thenAccept(minecraftName -> {
                 if (minecraftName == null) {
-                    event.replyEmbeds(EmbedUtils.warningEmbed("Verification Required",
-                            "You must verify your Minecraft account first. Use `/verify` in-game.").build())
+                    event.replyEmbeds(texts.warning("not-verified").build())
                         .setEphemeral(true).queue();
                     return;
                 }
 
-                event.replyEmbeds(EmbedUtils.infoEmbed("Creating Ticket",
-                        "Your support ticket is being created...").build())
+                event.replyEmbeds(texts.info("creating").build())
                     .setEphemeral(true).queue();
-                createDiscordTicket(userId, minecraftName, type.subject, TicketPriority.MEDIUM, type, answers);
+                createDiscordTicket(userId, minecraftName, type.subject, type.priority, type, answers);
             })
             .exceptionally(throwable -> {
                 plugin.getLogger().severe("Error checking verification status: " + throwable.getMessage());
-                event.replyEmbeds(EmbedUtils.errorEmbed("Verification Check Failed",
-                        "An error occurred while checking your verification status.").build())
+                event.replyEmbeds(texts.error("check-failed").build())
                     .setEphemeral(true).queue();
                 return null;
             });
     }
 
     private void openQuestionsModal(GenericComponentInteractionCreateEvent event, TicketType type) {
-        Modal.Builder modal = Modal.create("ticket_questions:" + type.id, "New " + type.label + " Ticket");
-        int index = 0;
-        for (String question : type.questions) {
-            String placeholder = question.length() > 100 ? question.substring(0, 97) + "..." : question;
-            TextInput input = TextInput
-                .create("q" + index, String.valueOf(index + 1) + ". " + shortLabel(question),
-                    TextInputStyle.PARAGRAPH)
-                .setPlaceholder(placeholder)
-                .setRequired(false)
-                .setMaxLength(500)
-                .build();
-            modal.addActionRow(input);
-            index++;
-        }
+        Modal.Builder modal = Modal.create("ticket_questions:" + type.id,
+            limit(applyPlaceholders(config.getString("questions-title", "New %type% Ticket"), TicketTexts.values("%type%", type.label)), Modal.MAX_TITLE_LENGTH));
+        for (int i = 0; i < type.questions.size(); i++) modal.addActionRow(type.questions.get(i).input(i));
         try {
             event.replyModal(modal.build()).queue();
         } catch (Exception e) {
             debug("Could not open the ticket questions modal: " + e.getMessage());
         }
-    }
-
-    private String shortLabel(String question) {
-        if (question.length() <= 42) return question;
-        return question.substring(0, 39) + "...";
     }
 
     private void handleModalAnswers(ModalInteractionEvent event) {
@@ -1492,34 +1506,24 @@ public class TicketModule extends Module {
 
         event.deferReply(true).queue();
 
-        int currentTickets = userTicketCount.getOrDefault(userId, 0);
-        if (currentTickets >= maxOpenTickets) {
-            event.getHook().sendMessageEmbeds(EmbedUtils.errorEmbed("Limit Reached",
-                    "You have reached the maximum number of open tickets (" + maxOpenTickets + ").").build()).queue();
-            return;
-        }
-        String limitError = checkTicketLimits(userId, type.id);
-        if (limitError != null) {
-            event.getHook().sendMessageEmbeds(EmbedUtils.errorEmbed("Limit Reached",
-                    formatLimitError(limitError)).build()).queue();
+        Refusal refusal = checkMember(member, type);
+        if (refusal != null) {
+            event.getHook().sendMessageEmbeds(texts.error(refusal.message, refusal.values).build()).queue();
             return;
         }
 
         plugin.getDatabaseManager().getMinecraftName(userId)
             .thenAccept(minecraftName -> {
                 if (minecraftName == null) {
-                    event.getHook().sendMessageEmbeds(EmbedUtils.warningEmbed("Verification Required",
-                            "You must verify your Minecraft account first. Use `/verify` in-game.").build()).queue();
+                    event.getHook().sendMessageEmbeds(texts.warning("not-verified").build()).queue();
                     return;
                 }
-                event.getHook().sendMessageEmbeds(EmbedUtils.infoEmbed("Creating Ticket",
-                        "Your support ticket is being created...").build()).queue();
-                createDiscordTicket(userId, minecraftName, type.subject, TicketPriority.MEDIUM, type, answers);
+                event.getHook().sendMessageEmbeds(texts.info("creating").build()).queue();
+                createDiscordTicket(userId, minecraftName, type.subject, type.priority, type, answers);
             })
             .exceptionally(throwable -> {
                 plugin.getLogger().severe("Error checking verification status: " + throwable.getMessage());
-                event.getHook().sendMessageEmbeds(EmbedUtils.errorEmbed("Verification Check Failed",
-                        "An error occurred while checking your verification status.").build()).queue();
+                event.getHook().sendMessageEmbeds(texts.error("check-failed").build()).queue();
                 return null;
             });
     }
@@ -1527,8 +1531,7 @@ public class TicketModule extends Module {
     private void handleCloseTicket(ButtonInteractionEvent event) {
         resolveTicketChannel(event.getChannel().getId(),
             ticketId -> applyCloseTicketButton(event, ticketId),
-            () -> event.replyEmbeds(EmbedUtils.errorEmbed("Not a Ticket Channel",
-                    "This button can only be used inside an active ticket channel.").build())
+            () -> event.replyEmbeds(texts.error("not-a-ticket").build())
                 .setEphemeral(true).queue());
     }
 
@@ -1539,17 +1542,15 @@ public class TicketModule extends Module {
         // Check permissions
         Member member = event.getMember();
         if (!canMemberClose(member, ticket)) {
-            event.replyEmbeds(EmbedUtils.errorEmbed("Permission Denied",
-                    "Only the ticket creator or support staff may close this ticket.").build())
+            event.replyEmbeds(texts.error("close-denied").build())
                 .setEphemeral(true).queue();
             return;
         }
 
         if (confirmClose) {
-            event.replyEmbeds(EmbedUtils.warningEmbed("Close this ticket?",
-                    closeDeleteDelaySeconds > 0 ? "The channel is deleted after closing." : "It can be reopened later.").build())
-                .addActionRow(Button.danger("close_ticket_confirm", "Close"),
-                    Button.secondary("close_ticket_reason", "Close with reason"))
+            event.replyEmbeds(texts.warning(ticket.type != null && ticket.type.deleteDelaySeconds > 0 ? "close-question" : "close-question-keep").build())
+                .addActionRow(configuredButton("close_ticket_confirm", "confirm-close"),
+                    configuredButton("close_ticket_reason", "close-reason"))
                 .setEphemeral(true).queue();
             return;
         }
@@ -1559,11 +1560,11 @@ public class TicketModule extends Module {
     private void confirmedClose(net.dv8tion.jda.api.interactions.callbacks.IReplyCallback event, String ticketId, String reason) {
         Ticket ticket = activeTickets.get(ticketId);
         if (ticket == null || event.getMember() == null || !canMemberClose(event.getMember(), ticket)) {
-            event.replyEmbeds(EmbedUtils.errorEmbed("Not Closed", "This ticket is already closed, or you may not close it.").build())
+            event.replyEmbeds(texts.error("not-closed").build())
                 .setEphemeral(true).queue();
             return;
         }
-        event.replyEmbeds(EmbedUtils.infoEmbed("Closing Ticket", "This ticket will be closed shortly.").build())
+        event.replyEmbeds(texts.info("closing").build())
             .setEphemeral(true).queue();
         closeTicket(ticketId, event.getMember(), reason);
     }
@@ -1571,7 +1572,12 @@ public class TicketModule extends Module {
     private void handleClaimTicket(ButtonInteractionEvent event) {
         resolveTicketChannel(event.getChannel().getId(),
             ticketId -> applyClaimTicket(event, ticketId),
-            () -> { });
+            () -> notATicket(event));
+    }
+
+    private void notATicket(net.dv8tion.jda.api.interactions.callbacks.IReplyCallback event) {
+        event.replyEmbeds(texts.error("not-open").build())
+            .setEphemeral(true).queue();
     }
 
     private void applyClaimTicket(ButtonInteractionEvent event, String ticketId) {
@@ -1581,28 +1587,25 @@ public class TicketModule extends Module {
         if (ticket == null) return;
 
         // Check if member has support role
-        String roleSpec = ticket.type != null ? ticket.type.supportRole : supportRoleName;
-        boolean isSupport = memberHasRole(member, roleSpec);
+        boolean isSupport = memberHasRole(member, ticket.type != null ? ticket.type.supportRoles : supportRoles);
 
         if (!isSupport) {
-            event.replyEmbeds(EmbedUtils.errorEmbed("Permission Denied",
-                    "Only support staff can claim tickets.").build())
+            event.replyEmbeds(texts.error("claim-denied").build())
                 .setEphemeral(true).queue();
             return;
         }
 
         if (ticket.claimedBy != null) {
-            event.replyEmbeds(EmbedUtils.warningEmbed("Already Claimed",
-                    "This ticket is already claimed by " + ticket.claimedBy + ".").build())
+            event.replyEmbeds(texts.embed("already-claimed", EmbedUtils.WARNING, placeholders(ticket)).build())
                 .setEphemeral(true).queue();
             return;
         }
 
         ticket.claimedBy = member.getEffectiveName();
         ticket.claimedById = member.getId();
+        lockForOthers(ticket, member, true);
 
-        event.replyEmbeds(EmbedUtils.successEmbed("Ticket Claimed",
-                "You have claimed this ticket.").build()).queue();
+        event.replyEmbeds(texts.embed("claimed", EmbedUtils.SUCCESS, placeholders(ticket)).build()).queue();
 
         // Update channel topic and welcome embed to include the claim
         setActionButtons(ticket);
@@ -1617,7 +1620,8 @@ public class TicketModule extends Module {
         closeTicket(ticketId, closer.getEffectiveName(), closer, reason);
     }
 
-    private void closeTicket(String ticketId, String closedBy, Member closer, String reason) {
+    private void closeTicket(String ticketId, String closedBy, Member closer, String fullReason) {
+        String reason = limit(fullReason, 500);
         Ticket ticket = activeTickets.remove(ticketId);
         if (ticket == null) return;
         ticket.closeReason = reason;
@@ -1639,7 +1643,8 @@ public class TicketModule extends Module {
         Guild guild = plugin.getDiscordManager().getMainGuild();
         TextChannel channel = guild != null ? guild.getTextChannelById(ticket.channelId) : null;
         if (channel != null) {
-            ticket.deleteAt = closeDeleteDelaySeconds > 0 ? System.currentTimeMillis() + closeDeleteDelaySeconds * 1000L : 0;
+            int delay = (ticket.type != null ? ticket.type : defaultTicketType()).deleteDelaySeconds;
+            ticket.deleteAt = delay > 0 ? System.currentTimeMillis() + delay * 1000L : 0;
             closedTickets.put(ticketId, ticket);
         }
         saveActiveTickets();
@@ -1665,26 +1670,22 @@ public class TicketModule extends Module {
     private void announceClosed(Ticket ticket, TextChannel channel, String closedBy, String reason) {
         // Reopened while the transcript was being made
         if (!closedTickets.containsKey(ticket.id)) return;
-        EmbedBuilder closeEmbed = new EmbedBuilder()
-            .setColor(EmbedUtils.BRAND_SECONDARY)
-            .setTitle("Ticket Closed")
-            .setDescription("This ticket has been closed by **" + closedBy + "**."
-                + (reason != null && !reason.isEmpty() ? "\n**Reason:** " + reason : "")
-                + (ticket.deleteAt > 0 ? "\nThis channel is deleted <t:" + (System.currentTimeMillis() / 1000 + closeDeleteDelaySeconds) + ":R>." : ""))
-            .addField("Ticket ID", ticket.id, true)
-            .addField("Priority", ticket.priority != null ? ticket.priority.label : "MEDIUM", true)
-            .addField("Duration", formatDuration(System.currentTimeMillis() - ticket.createdAt), true)
-            .addField("Claimed By", ticket.claimedBy != null ? ticket.claimedBy : "Nobody", true)
-            .setFooter("XDiscordUltimate Tickets", null)
-            .setTimestamp(Instant.now());
-        plugin.getEmbedUtils().applyStyle("ticket-closed", closeEmbed);
-        channel.sendMessageEmbeds(closeEmbed.build())
-            .setActionRow(Button.success("reopen_ticket", "Reopen"))
-            .queue(null, error -> warning("Could not post in ticket #" + ticket.id + ": " + error.getMessage()));
+        int delay = (ticket.type != null ? ticket.type : defaultTicketType()).deleteDelaySeconds;
+        Map<String, String> values = placeholders(ticket);
+        values.put("%by%", closedBy);
+        values.put("%reason%", reason);
+        values.put("%deleted%", ticket.deleteAt > 0 ? "<t:" + (System.currentTimeMillis() / 1000 + delay) + ":R>" : "");
+        EmbedTemplate template = fillServerPlaceholders(texts.read("closed"), ticket.minecraftName);
+        EmbedBuilder closeEmbed = texts.embed("closed", template, EmbedUtils.BRAND_SECONDARY, values);
+        plugin.getEmbedUtils().applyStyle("ticket-closed", closeEmbed, values);
+        net.dv8tion.jda.api.requests.restaction.MessageCreateAction message = channel.sendMessageEmbeds(closeEmbed.build());
+        if (config.getBoolean("buttons.reopen-enabled", true)) message.setActionRow(configuredButton("reopen_ticket", "reopen"));
+        message.queue(null, error -> warning("Could not post in ticket #" + ticket.id + ": " + error.getMessage()));
 
         if (ticket.deleteAt > 0) {
-            deleteLater(ticket, channel, closeDeleteDelaySeconds);
+            deleteLater(ticket, channel, delay);
         } else {
+            updateChannelTopic(ticket);
             setCreatorAccess(ticket, channel, false);
         }
     }
@@ -1716,13 +1717,12 @@ public class TicketModule extends Module {
         Ticket ticket = closedTickets.values().stream()
             .filter(closed -> channelId.equals(closed.channelId)).findFirst().orElse(null);
         if (ticket == null) {
-            event.replyEmbeds(EmbedUtils.errorEmbed("Nothing to Reopen", "There is no closed ticket in this channel.").build())
+            event.replyEmbeds(texts.error("nothing-to-reopen").build())
                 .setEphemeral(true).queue();
             return;
         }
         if (event.getMember() == null || !canMemberClose(event.getMember(), ticket)) {
-            event.replyEmbeds(EmbedUtils.errorEmbed("Permission Denied",
-                "Only the ticket creator or support staff may reopen this ticket.").build()).setEphemeral(true).queue();
+            event.replyEmbeds(texts.error("reopen-denied").build()).setEphemeral(true).queue();
             return;
         }
         // Two people can press the button at the same time
@@ -1741,9 +1741,11 @@ public class TicketModule extends Module {
         saveActiveTickets();
 
         TextChannel channel = event.getGuild().getTextChannelById(ticket.channelId);
-        if (channel != null) setCreatorAccess(ticket, channel, true);
-        event.replyEmbeds(EmbedUtils.successEmbed("Ticket Reopened",
-            event.getMember().getAsMention() + " reopened this ticket.").build()).queue();
+        if (channel != null) {
+            setCreatorAccess(ticket, channel, true);
+            updateChannelTopic(ticket);
+        }
+        event.replyEmbeds(texts.success("reopened", "%member%", event.getMember().getAsMention()).build()).queue();
         logTicketAction(ticket.id, "reopened", event.getMember().getEffectiveName());
     }
 
@@ -1753,41 +1755,76 @@ public class TicketModule extends Module {
             Member member = event.getMember();
             if (ticket == null || member == null) return;
             if (ticket.claimedBy == null) {
-                event.replyEmbeds(EmbedUtils.warningEmbed("Not Claimed", "Nobody has claimed this ticket.").build())
+                event.replyEmbeds(texts.warning("not-claimed").build())
                     .setEphemeral(true).queue();
                 return;
             }
             if (!member.getId().equals(ticket.claimedById) && !member.hasPermission(Permission.MANAGE_CHANNEL)) {
-                event.replyEmbeds(EmbedUtils.errorEmbed("Permission Denied",
-                    "Only " + ticket.claimedBy + " can hand this ticket back.").build()).setEphemeral(true).queue();
+                event.replyEmbeds(texts.embed("release-denied", EmbedUtils.ERROR, placeholders(ticket)).build()).setEphemeral(true).queue();
                 return;
             }
+            lockForOthers(ticket, ticket.claimedById == null ? null : event.getGuild().getMemberById(ticket.claimedById), false);
             ticket.claimedBy = null;
             ticket.claimedById = null;
             setActionButtons(ticket);
             updateChannelTopic(ticket);
             refreshWelcomeMessage(ticket);
             saveActiveTickets();
-            event.replyEmbeds(EmbedUtils.infoEmbed("Ticket Released",
-                "This ticket can be claimed by someone else now.").build()).queue();
+            event.replyEmbeds(texts.embed("released", EmbedUtils.INFO, placeholders(ticket)).build()).queue();
             logTicketAction(ticketId, "released", member.getEffectiveName());
-        }, () -> event.replyEmbeds(EmbedUtils.errorEmbed("Not a Ticket Channel",
-            "This only works inside an open ticket.").build()).setEphemeral(true).queue());
+        }, () -> event.replyEmbeds(texts.error("not-a-ticket").build()).setEphemeral(true).queue());
     }
 
     /** Close and claim (or release) buttons, followed by the ones staff added. */
-    private void setActionButtons(Ticket ticket) {
+    void setActionButtons(Ticket ticket) {
         ticket.welcomeButtons.removeIf(button -> button.getId() != null
             && (button.getId().equals("close_ticket") || button.getId().endsWith("claim_ticket")));
-        ticket.welcomeButtons.add(0, buildActionButton("DANGER", "close_ticket", closeButtonLabel, closeButtonEmoji));
-        ticket.welcomeButtons.add(1, ticket.claimedBy == null
-            ? buildActionButton("SECONDARY", "claim_ticket", claimButtonLabel, claimButtonEmoji)
-            : buildActionButton("SECONDARY", "unclaim_ticket", "Release Ticket", claimButtonEmoji));
+        int position = 0;
+        if (config.getBoolean("buttons.close-enabled", true)) {
+            ticket.welcomeButtons.add(position++, configuredButton("close_ticket", "close"));
+        }
+        if (config.getBoolean("buttons.claim-enabled", true)) {
+            ticket.welcomeButtons.add(position, ticket.claimedBy == null
+                ? configuredButton("claim_ticket", "claim") : configuredButton("unclaim_ticket", "release"));
+        }
+    }
+
+    /** With claim-lock only the staff member who claimed a ticket can write in it. The others can still read. */
+    private void lockForOthers(Ticket ticket, Member claimer, boolean lock) {
+        if (!config.getBoolean("claim-lock", false)) return;
+        try {
+            changeAccess(ticket, claimer, lock);
+        } catch (RuntimeException e) { // The bot may not manage permissions
+            warning("Could not change access to ticket #" + ticket.id + ": " + e.getMessage());
+        }
+    }
+
+    private void changeAccess(Ticket ticket, Member claimer, boolean lock) {
+        Guild guild = plugin.getDiscordManager().getMainGuild();
+        TextChannel channel = guild == null ? null : guild.getTextChannelById(ticket.channelId);
+        if (channel == null) return;
+        java.util.function.Consumer<Throwable> failed = error ->
+            warning("Could not change access to ticket #" + ticket.id + ": " + error.getMessage());
+        // The claimer first, so that they are never locked out
+        if (claimer != null && !claimer.getId().equals(ticket.userId) && !ticket.participants.containsKey(claimer.getId())) {
+            if (lock) {
+                channel.upsertPermissionOverride(claimer).grant(Permission.VIEW_CHANNEL, Permission.MESSAGE_SEND).queue(null, failed);
+            } else if (channel.getPermissionOverride(claimer) != null) {
+                channel.getPermissionOverride(claimer).delete().queue(null, failed);
+            }
+        }
+        for (Role role : resolveRoles(guild, (ticket.type != null ? ticket.type : defaultTicketType()).supportRoles)) {
+            if (lock) {
+                channel.upsertPermissionOverride(role).deny(Permission.MESSAGE_SEND).queue(null, failed);
+            } else {
+                channel.upsertPermissionOverride(role).grant(Permission.MESSAGE_SEND).queue(null, failed);
+            }
+        }
     }
 
     private void showStaffStats(SlashCommandInteractionEvent event, Member member) {
-        if (!member.hasPermission(Permission.MANAGE_CHANNEL) && !memberHasRole(member, supportRoleName)) {
-            event.replyEmbeds(EmbedUtils.errorEmbed("Permission Denied", "Only support staff can see this.").build())
+        if (!member.hasPermission(Permission.MANAGE_CHANNEL) && !memberHasRole(member, supportRoles)) {
+            event.replyEmbeds(texts.error("staff-only").build())
                 .setEphemeral(true).queue();
             return;
         }
@@ -1842,10 +1879,10 @@ public class TicketModule extends Module {
         Member creator = guild.getMemberById(ticket.userId);
         if (creator == null) return;
 
-        EmbedBuilder embed = EmbedUtils.infoEmbed("Ticket Feedback",
-            "Ticket #" + ticket.id + " was closed."
-                + (reason != null && !reason.isEmpty() ? "\n**Reason:** " + reason : "")
-                + "\n\nHow was the support you received? Rate it from 1 (poor) to 5 (great).");
+        Map<String, String> values = placeholders(ticket);
+        values.put("%reason%", reason);
+        values.put("%server%", guild.getName());
+        EmbedBuilder embed = texts.embed("feedback", EmbedUtils.INFO, values);
 
         List<Button> stars = new ArrayList<>();
         for (int i = 1; i <= 5; i++) {
@@ -1862,6 +1899,8 @@ public class TicketModule extends Module {
     }
 
     private void handleFeedback(ButtonInteractionEvent event, String buttonId) {
+        // The question is only sent to the creator of the ticket, as a private message
+        if (event.isFromGuild()) return;
         String[] parts = buttonId.split(":", 3);
         if (parts.length < 3) return;
         int stars;
@@ -1883,8 +1922,7 @@ public class TicketModule extends Module {
         } catch (NumberFormatException ignored) {
         }
 
-        event.replyEmbeds(EmbedUtils.successEmbed("Thanks!",
-                "You rated ticket #" + ticketId + " " + stars + "/5.").build())
+        event.replyEmbeds(texts.success("feedback-thanks", "%id%", ticketId, "%stars%", String.valueOf(stars)).build())
             .setEphemeral(true).queue();
         info("Ticket #" + ticketId + " rated " + stars + "/5 by " + event.getUser().getName());
     }
@@ -1926,12 +1964,10 @@ public class TicketModule extends Module {
             .getTextChannelById(ticket.channelId);
         if (channel == null) return;
 
-        EmbedBuilder embed = EmbedUtils.warningEmbed("Auto-close Warning",
-            "This ticket will be automatically closed in approximately **" + warningMinutes
-                + " minute(s)** due to inactivity.")
-            .addField("Ticket", "#" + ticket.id, true)
-            .addField("Inactive Limit", inactiveHours + " hours", true)
-            .setFooter("Reply in this channel to reset the inactivity timer", null);
+        Map<String, String> values = placeholders(ticket);
+        values.put("%minutes%", String.valueOf(warningMinutes));
+        values.put("%hours%", String.valueOf(inactiveHours));
+        EmbedBuilder embed = texts.embed("auto-close-warning", EmbedUtils.WARNING, values);
 
         channel.sendMessageEmbeds(embed.build()).queue();
         info("Sent auto-close warning for ticket #" + ticket.id);
@@ -1939,8 +1975,7 @@ public class TicketModule extends Module {
     
     String supportRoleLabel() {
         Guild guild = isDiscordReady() ? plugin.getDiscordManager().getMainGuild() : null;
-        Role role = guild != null ? resolveRole(guild, supportRoleName) : null;
-        return role != null ? role.getName() : supportRoleName;
+        return guild == null ? String.join(", ", supportRoles) : roleNames(guild, supportRoles);
     }
 
     String ticketCategoryLabel() {
@@ -1961,12 +1996,7 @@ public class TicketModule extends Module {
     }
 
     String applyPlaceholders(String template, Map<String, String> placeholders) {
-        if (template == null) return "";
-        String result = template;
-        for (Map.Entry<String, String> entry : placeholders.entrySet()) {
-            result = result.replace(entry.getKey(), entry.getValue() == null ? "" : entry.getValue());
-        }
-        return result;
+        return EmbedTemplate.fill(template, placeholders);
     }
     
     void logTicketAction(String ticketId, String action, String user) {
@@ -2074,7 +2104,7 @@ public class TicketModule extends Module {
         for (Ticket ticket : open) {
             if (activeTickets.putIfAbsent(ticket.id, ticket) != null) continue;
             channelToTicket.put(ticket.channelId, ticket.id);
-            userTicketCount.merge(ticket.userId, 1, Integer::sum);
+            if (ticket.userId != null) userTicketCount.merge(ticket.userId, 1, Integer::sum);
         }
         if (!open.isEmpty()) {
             info("Restored " + open.size() + " active ticket(s)");
@@ -2096,7 +2126,7 @@ public class TicketModule extends Module {
                 continue;
             }
 
-            String userId = entry.getString("user-id", "");
+            String userId = entry.getString("user-id", "").isEmpty() ? null : entry.getString("user-id");
             String minecraftName = entry.getString("minecraft", "Unknown");
             String subject = entry.getString("subject", "General Support");
 
@@ -2243,86 +2273,47 @@ public class TicketModule extends Module {
     }
 
     /**
-     * Build the welcome embed for a ticket. Used for initial send and in-place edits.
+     * Build the welcome message of a ticket. Used for initial send and in-place edits.
      */
-    private EmbedBuilder buildWelcomeEmbed(Ticket ticket) {
-        TicketPriority priority = ticket.priority != null ? ticket.priority : TicketPriority.MEDIUM;
+    MessageCreateData buildWelcome(Ticket ticket) {
         TicketType type = ticket.type != null ? ticket.type : defaultTicketType();
+        Map<String, String> values = placeholders(ticket);
+        EmbedTemplate filled = fillServerPlaceholders(type.welcome, ticket.minecraftName).map(text -> EmbedTemplate.fill(text, values));
+        EmbedBuilder embed = filled.build(parseColor(filled.get("color"), (ticket.priority != null ? ticket.priority : TicketPriority.MEDIUM).color));
 
-        Map<String, String> placeholders = new HashMap<>();
-        placeholders.put("%id%", ticket.id);
-        placeholders.put("%user%", "<@" + ticket.userId + ">");
-        placeholders.put("%minecraft%", ticket.minecraftName);
-        placeholders.put("%subject%", ticket.subject);
-        placeholders.put("%priority%", priority.label);
-        placeholders.put("%priority_emoji%", priority.emoji);
-        placeholders.put("%type%", type.label);
-        placeholders.put("%claimed_by%", ticket.claimedBy != null ? ticket.claimedBy : "Nobody");
-        placeholders.put("%created%", "<t:" + (ticket.createdAt / 1000) + ":R>");
-        placeholders.put("%description%", ticket.description != null && !ticket.description.isEmpty()
-            ? "**Description:**\n" + ticket.description : "");
-
-        String titleTemplate = type.welcomeTitle != null && !type.welcomeTitle.isEmpty()
-            ? type.welcomeTitle : welcomeTitle;
-        String descriptionTemplate = type.welcomeDescription != null && !type.welcomeDescription.isEmpty()
-            ? type.welcomeDescription : welcomeDescription;
-
-        Color color = priority.color;
-        if (type.color != null && !type.color.isEmpty()) {
-            color = parseColor(type.color, color);
-        } else {
-            color = parseColor(welcomeColorHex, color);
+        if (config.getBoolean("welcome.show-info-field", true)) {
+            addField(embed, applyPlaceholders(config.getString("welcome.info-title", "Ticket Information"), values),
+                TicketTexts.fillLines(config.getString("welcome.info-text",
+                    "Created: %created%\nStatus: %status%\nPriority: %priority_emoji% %priority%\nParticipants: %participants%"), values));
         }
-
-        EmbedBuilder embed = new EmbedBuilder()
-            .setColor(color)
-            .setTitle(applyPlaceholders(titleTemplate, placeholders))
-            .setDescription(applyPlaceholders(descriptionTemplate, placeholders))
-            .setTimestamp(Instant.now());
-
-        String footer = applyPlaceholders(welcomeFooter, placeholders);
-        if (!footer.isEmpty()) {
-            embed.setFooter(footer, null);
-        }
-
-        String thumbnail = applyPlaceholders(welcomeThumbnail, placeholders);
-        if (!thumbnail.isEmpty()) {
-            try {
-                embed.setThumbnail(thumbnail);
-            } catch (IllegalArgumentException ignored) {
-            }
-        }
-
-        if (welcomeShowInfoField) {
-            StringBuilder info = new StringBuilder();
-            info.append("Created: ").append(placeholders.get("%created%")).append("\n");
-            info.append("Status: ").append(ticket.claimedBy != null
-                ? "Claimed by " + ticket.claimedBy : "Open").append("\n");
-            info.append("Priority: ").append(priority.emoji).append(" ").append(priority.label);
-            if (!ticket.participants.isEmpty()) {
-                List<String> mentions = new ArrayList<>();
-                for (String id : ticket.participants.keySet()) {
-                    mentions.add("<@" + id + ">");
-                }
-                info.append("\nParticipants: ").append(String.join(", ", mentions));
-            }
-            embed.addField("Ticket Information", info.toString(), false);
-        }
-
-        if (!ticket.answers.isEmpty() && ticket.type != null) {
+        if (!ticket.answers.isEmpty() && config.getBoolean("welcome.show-answers", true)) {
             StringBuilder form = new StringBuilder();
-            List<String> questions = ticket.type.questions;
             for (int i = 0; i < ticket.answers.size(); i++) {
-                String question = i < questions.size() ? questions.get(i) : "Question " + (i + 1);
+                String question = i < type.questions.size() ? type.questions.get(i).question : "Question " + (i + 1);
                 if (form.length() > 0) form.append("\n\n");
                 form.append("**").append(question).append("**\n").append(ticket.answers.get(i));
             }
-            String value = form.toString();
-            if (value.length() > 1024) value = value.substring(0, 1021) + "...";
-            embed.addField("Form Answers", value, false);
+            addField(embed, applyPlaceholders(config.getString("welcome.answers-title", "Form Answers"), values), form.toString());
         }
-        plugin.getEmbedUtils().applyStyle("ticket-welcome", embed);
-        return embed;
+        plugin.getEmbedUtils().applyStyle("ticket-welcome", embed, values);
+        EmbedTemplate.fit(embed);
+
+        List<Button> buttons = new ArrayList<>(ticket.welcomeButtons);
+        for (Map<?, ?> link : config.getMapList("buttons.links")) {
+            try {
+                buttons.add(Button.link(applyPlaceholders(String.valueOf(link.get("url")), values), limit(String.valueOf(link.get("label")), 80))
+                    .withEmoji(emoji(link.get("emoji") == null ? null : link.get("emoji").toString())));
+            } catch (IllegalArgumentException e) {
+                warning("A button in features.tickets.buttons.links is not valid: " + e.getMessage());
+            }
+        }
+        MessageCreateBuilder message = new MessageCreateBuilder().setContent(limit(filled.get("content"), 2000));
+        if (!embed.isEmpty()) message.setEmbeds(embed.build());
+        return message.setComponents(rows(buttons, 5)).build();
+    }
+
+    private static void addField(EmbedBuilder embed, String title, String text) {
+        if (embed.getFields().size() < 25 && !title.isBlank() && !text.isBlank()) embed.addField(limit(title, 256), limit(text, 1024), false);
     }
 
     /**
@@ -2339,8 +2330,7 @@ public class TicketModule extends Module {
         if (channel == null) return;
 
         try {
-            channel.editMessageEmbedsById(ticket.welcomeMessageId, buildWelcomeEmbed(ticket).build())
-                .setActionRow(new ArrayList<>(ticket.welcomeButtons))
+            channel.editMessageById(ticket.welcomeMessageId, MessageEditData.fromCreateData(buildWelcome(ticket)))
                 .queue(
                     success -> debug("Refreshed welcome embed for ticket #" + ticket.id),
                     error -> warning("Failed to refresh welcome embed for ticket #" + ticket.id
@@ -2361,8 +2351,7 @@ public class TicketModule extends Module {
             ticketId -> {
                 Ticket ticket = activeTickets.get(ticketId);
                 if (ticket == null) {
-                    event.replyEmbeds(EmbedUtils.errorEmbed("Ticket Not Found",
-                            "This ticket is no longer active.").build())
+                    event.replyEmbeds(texts.error("not-active").build())
                         .setEphemeral(true).queue();
                     return;
                 }
@@ -2373,13 +2362,11 @@ public class TicketModule extends Module {
 
     private void replyNotATicketChannel(SlashCommandInteractionEvent event) {
         if (panels.isPanelChannel(event.getChannel().getId())) {
-            event.replyEmbeds(EmbedUtils.infoEmbed("Ticket Panel",
-                    "This is the ticket panel channel. Open a ticket with the panel button first, then use this command inside the ticket channel.").build())
+            event.replyEmbeds(texts.info("panel-channel").build())
                 .setEphemeral(true).queue();
             return;
         }
-        event.replyEmbeds(EmbedUtils.errorEmbed("Not a Ticket Channel",
-                "This command can only be used inside an active ticket channel.").build())
+        event.replyEmbeds(texts.error("not-a-ticket").build())
             .setEphemeral(true).queue();
     }
 
@@ -2387,6 +2374,11 @@ public class TicketModule extends Module {
      * Permission gate for ticket edits. Returns true if the member may edit the ticket.
      * Sends an ephemeral error embed and returns false otherwise.
      */
+    boolean isSupport(Member member, Ticket ticket) {
+        return member.hasPermission(Permission.MANAGE_CHANNEL)
+            || memberHasRole(member, ticket.type != null ? ticket.type.supportRoles : supportRoles);
+    }
+
     boolean checkEditPermission(SlashCommandInteractionEvent event, Member member, Ticket ticket) {
         if (member == null) {
             event.replyEmbeds(EmbedUtils.errorEmbed("Permission Denied",
@@ -2395,12 +2387,8 @@ public class TicketModule extends Module {
             return false;
         }
         boolean isCreator = member.getId().equals(ticket.userId);
-        String roleSpec = ticket.type != null ? ticket.type.supportRole : supportRoleName;
-        boolean isSupport = member.hasPermission(Permission.MANAGE_CHANNEL)
-            || memberHasRole(member, roleSpec);
-        if (!isCreator && !isSupport) {
-            event.replyEmbeds(EmbedUtils.errorEmbed("Permission Denied",
-                    "Only the ticket creator or support staff may edit this ticket.").build())
+        if (!isCreator && !isSupport(member, ticket)) {
+            event.replyEmbeds(texts.error("edit-denied").build())
                 .setEphemeral(true).queue();
             return false;
         }

@@ -1,5 +1,6 @@
 package com.xreatlabs.xdiscordultimate.modules.announcements;
 
+import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel;
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
 import com.xreatlabs.xdiscordultimate.modules.Module;
 import com.xreatlabs.xdiscordultimate.utils.ColorUtils;
@@ -7,7 +8,6 @@ import com.xreatlabs.xdiscordultimate.utils.EmbedUtils;
 import com.xreatlabs.xdiscordultimate.utils.SchedulerCompat;
 import net.dv8tion.jda.api.EmbedBuilder;
 import net.dv8tion.jda.api.entities.Member;
-import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
 import net.dv8tion.jda.api.entities.emoji.Emoji;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
@@ -62,7 +62,8 @@ public class AnnouncementModule extends Module implements Listener {
     private Color shimmerFrom;
     private Color shimmerTo;
     private BukkitTask clockTask;
-    private java.time.LocalDateTime lastMinute;
+    private AnnouncementClock clock;
+    private final Set<String> missingChannels = ConcurrentHashMap.newKeySet();
     private boolean bossBarEnabled;
     private int bossBarSeconds;
     private BarColor bossBarColor;
@@ -220,25 +221,23 @@ public class AnnouncementModule extends Module implements Listener {
     }
 
     private boolean canSendAnnouncements(Member member) {
-        java.util.List<String> adminIds = plugin.getConfig().getStringList("adminIDs");
-        if (adminIds.contains(member.getId())) {
-            return true;
-        }
+        return mayAnnounce(plugin.getConfig(), member);
+    }
 
-        java.util.List<String> allowedRoles = getConfig() == null ? null : getConfig().getStringList("allowed-roles");
-        if (allowedRoles == null || allowedRoles.isEmpty()) {
-            allowedRoles = plugin.getConfig().getStringList("announcements.allowed-roles"); // Before 1.5
-        }
-        final java.util.List<String> announceRoles = (allowedRoles == null || allowedRoles.isEmpty())
-            ? java.util.Arrays.asList("admin", "moderator", "staff")
-            : allowedRoles;
+    /** Whether a Discord member may send announcements. An empty list of roles means only the adminIDs. */
+    public static boolean mayAnnounce(org.bukkit.configuration.Configuration config, Member member) {
+        if (config.getStringList("adminIDs").contains(member.getId())) return true;
+        return allowedRoles(config).stream()
+            .anyMatch(role -> com.xreatlabs.xdiscordultimate.utils.DiscordRoles.hasAny(member, role));
+    }
 
-        return member.getRoles().stream().anyMatch(role -> {
-            String roleName = role.getName().toLowerCase();
-            String roleId = role.getId();
-            return announceRoles.stream().anyMatch(allowed ->
-                allowed.equalsIgnoreCase(roleName) || allowed.equals(roleId));
-        });
+    static List<String> allowedRoles(org.bukkit.configuration.Configuration config) {
+        List<String> defaults = Arrays.asList("admin", "moderator", "staff");
+        String path = "features.announcements.allowed-roles";
+        List<String> roles = config.contains(path) ? config.getStringList(path) : defaults;
+        // Before 1.5 the setting was somewhere else. Updating adds the new one with its default value.
+        List<String> old = config.getStringList("announcements.allowed-roles");
+        return roles.equals(defaults) && !old.isEmpty() ? old : roles;
     }
 
     private void listAnnouncementsSlash(SlashCommandInteractionEvent event) {
@@ -285,9 +284,7 @@ public class AnnouncementModule extends Module implements Listener {
         String message = event.getOption("message").getAsString();
         String title = event.getOption("title") != null ? event.getOption("title").getAsString() : "Announcement";
         makeAnnouncement(null, title, message);
-        event.reply("Announcement sent!\n**Title:** " + title + "\n**Message:** " + message)
-            .setEphemeral(true)
-            .queue();
+        event.reply("Announcement sent!").setEphemeral(true).queue();
     }
     
     private void loadConfiguration() {
@@ -367,7 +364,7 @@ public class AnnouncementModule extends Module implements Listener {
         for (Announcement announcement : announcements.values()) {
             startInterval(announcement);
         }
-        lastMinute = currentMinute();
+        clock = new AnnouncementClock(timezone, Instant.now());
         clockTask = SchedulerCompat.runTaskTimer(plugin, this::sendTimed, 20L, 20L);
     }
 
@@ -377,26 +374,14 @@ public class AnnouncementModule extends Module implements Listener {
             () -> broadcastAnnouncement(announcement), 20L * announcement.interval, 20L * announcement.interval));
     }
 
-    private java.time.LocalDateTime currentMinute() {
-        return java.time.LocalDateTime.now(timezone).truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
-    }
-
-    /** Send the announcements that are due at this time of the day. */
     private void sendTimed() {
-        java.time.LocalDateTime now = currentMinute();
-        if (!now.isAfter(lastMinute)) {
-            // The clock went back an hour at the end of summer time
-            if (now.isBefore(lastMinute.minusMinutes(5))) lastMinute = now;
-            return;
-        }
-        // Lag can skip a minute, but after a long pause old announcements are not sent
-        java.time.LocalDateTime minute = lastMinute.isBefore(now.minusMinutes(5)) ? now : lastMinute.plusMinutes(1);
-        lastMinute = now;
-        for (; !minute.isAfter(now); minute = minute.plusMinutes(1)) {
+        for (java.time.LocalDateTime minute : clock.advance(Instant.now())) {
             for (Announcement announcement : announcements.values()) {
-                java.time.LocalDateTime due = minute;
-                if (announcement.enabled && announcement.times.stream().anyMatch(time -> time.matches(due))) {
+                if (!announcement.enabled || announcement.times.stream().noneMatch(time -> time.matches(minute))) continue;
+                try {
                     broadcastAnnouncement(announcement);
+                } catch (RuntimeException e) { // The other announcements of this minute are still sent
+                    warning("Could not send the announcement '" + announcement.id + "': " + e);
                 }
             }
         }
@@ -657,13 +642,13 @@ public class AnnouncementModule extends Module implements Listener {
     }
     
     private void sendDiscordAnnouncement(Announcement announcement, List<String> messages) {
-        TextChannel channel = getAnnouncementChannel(announcement.channel);
+        GuildMessageChannel channel = getAnnouncementChannel(announcement.channel);
         if (channel == null) return;
 
         EmbedBuilder embed = new EmbedBuilder()
             .setColor(plugin.getEmbedUtils().parseColor(announcement.discordColor))
-            .setTitle("📢 " + (announcement.title.isEmpty() ? "Server Announcement" : plain(announcement.title)))
-            .setDescription(plain(String.join("\n", messages)))
+            .setTitle(limit("📢 " + (announcement.title.isEmpty() ? "Server Announcement" : plain(announcement.title)), 256))
+            .setDescription(limit(plain(String.join("\n", messages)), 4096))
             .setTimestamp(Instant.now())
             .setFooter("Server Announcement", null);
         plugin.getEmbedUtils().applyStyle("announcement", embed);
@@ -714,12 +699,20 @@ public class AnnouncementModule extends Module implements Listener {
         }
 
         if (buttons.isEmpty()) {
-            channel.sendMessageEmbeds(embed.build()).queue();
+            channel.sendMessageEmbeds(embed.build()).queue(null, this::postFailed);
         } else {
             channel.sendMessageEmbeds(embed.build())
                 .setActionRow(buttons) // No need for subList as we already limited the size
-                .queue();
+                .queue(null, this::postFailed);
         }
+    }
+
+    private void postFailed(Throwable error) {
+        warning("Could not post an announcement in Discord: " + error.getMessage());
+    }
+
+    private static String limit(String text, int length) {
+        return text.length() > length ? text.substring(0, length - 3) + "..." : text;
     }
 
     /** The text without colors and tags. */
@@ -750,12 +743,19 @@ public class AnnouncementModule extends Module implements Listener {
         return null;
     }
     
-    private TextChannel getAnnouncementChannel(String override) {
+    private GuildMessageChannel getAnnouncementChannel(String override) {
         if (plugin.getDiscordManager() == null || !plugin.getDiscordManager().isReady()) {
             return null;
         }
         
-        return plugin.getDiscordManager().findTextChannel(override == null || override.isEmpty() ? announcementChannel : override);
+        String name = override == null || override.isEmpty() ? announcementChannel : override;
+        GuildMessageChannel channel = plugin.getDiscordManager().findMessageChannel(name);
+        if (channel == null) {
+            if (missingChannels.add(name)) warning("Announcements are not posted in Discord: channel '" + name + "' was not found");
+        } else {
+            missingChannels.remove(name);
+        }
+        return channel;
     }
     
     /**
