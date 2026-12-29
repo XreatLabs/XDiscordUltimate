@@ -5,7 +5,7 @@ Step-by-step setup for XDiscordUltimate v1.6.0.
 ## Requirements
 
 - Spigot or Paper server, Minecraft 1.16.5 - 26.x
-- Java 17 or newer (Java 21+ for Minecraft 1.20.5+ and 26.x servers)
+- Java 16 or newer (Java 21+ for Minecraft 1.20.5+ and 26.x servers)
 - A Discord server where you have Manage Server permission
 
 ## 1. Create the Discord bot

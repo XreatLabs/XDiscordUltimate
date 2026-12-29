@@ -4,7 +4,7 @@ The most comprehensive Discord integration plugin for Minecraft servers. Feature
 
 ![Version](https://img.shields.io/badge/version-1.6.0-blue)
 ![Minecraft](https://img.shields.io/badge/minecraft-1.16.5+-green)
-![Java](https://img.shields.io/badge/java-17+-orange)
+![Java](https://img.shields.io/badge/java-16+-orange)
 ![Discord](https://img.shields.io/badge/discord-JDA_5.0-7289da)
 ![License](https://img.shields.io/badge/license-MIT-purple)
 
