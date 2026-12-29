@@ -53,7 +53,7 @@ public final class ConsoleCommandRunner {
             // Do not wait for later ticks when the server is about to stop
             String base = CommandLogFilter.baseCommand(command);
             boolean stopping = base.equals("stop") || base.equals("restart") || !plugin.isEnabled();
-            if (stopping || !capture.isEmpty()) {
+            if (stopping) {
                 finish.run();
             } else {
                 SchedulerCompat.runTaskLater(plugin, finish, COLLECT_TICKS);
@@ -84,6 +84,10 @@ public final class ConsoleCommandRunner {
             this.error = error;
         }
 
+        public boolean succeeded() {
+            return error == null && knownCommand;
+        }
+
         /**
          * Discord reply for this result.
          */
@@ -92,8 +96,8 @@ public final class ConsoleCommandRunner {
                 Throwable cause = error.getCause() != null ? error.getCause() : error;
                 return formatForDiscord("❌ Error executing command:", String.valueOf(cause.getMessage()));
             }
-            if (!knownCommand && output.isEmpty()) {
-                return "❌ Unknown command";
+            if (!knownCommand) {
+                return output.isEmpty() ? "❌ Unknown command" : formatForDiscord("❌ Unknown command", output);
             }
             return output.isEmpty() ? "✅ Done (no output)" : formatForDiscord("✅ Done", output);
         }
@@ -124,10 +128,6 @@ public final class ConsoleCommandRunner {
         void detach() {
             ((Logger) LogManager.getRootLogger()).removeAppender(this);
             stop();
-        }
-
-        boolean isEmpty() {
-            return lines.isEmpty();
         }
 
         String text() {

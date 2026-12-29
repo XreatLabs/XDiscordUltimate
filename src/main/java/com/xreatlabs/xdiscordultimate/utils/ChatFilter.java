@@ -16,6 +16,8 @@ public final class ChatFilter {
 
     private static final String ENDINGS = "(?:s|es|ed|er|ers|ing)?";
 
+    private static final Pattern COLOR_CODE = Pattern.compile("[&§][0-9a-fk-orx]", Pattern.CASE_INSENSITIVE);
+
     private final List<Pattern> patterns = new ArrayList<>();
 
     public ChatFilter(List<String> entries, Consumer<String> onInvalid) {
@@ -31,7 +33,7 @@ public final class ChatFilter {
 
     public boolean matches(String message) {
         // Color codes could otherwise split or hide a word
-        String plain = message.replaceAll("(?i)[&§][0-9a-fk-orx]", "");
+        String plain = COLOR_CODE.matcher(message).replaceAll("");
         for (Pattern pattern : patterns) {
             if (pattern.matcher(plain).find() || pattern.matcher(message).find()) return true;
         }
@@ -41,7 +43,10 @@ public final class ChatFilter {
     private static Pattern compile(String entry) {
         int flags = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
         if (entry.startsWith("regex:")) {
-            return Pattern.compile(entry.substring("regex:".length()), flags);
+            String regex = entry.substring("regex:".length());
+            // An empty expression would match every message
+            if (regex.trim().isEmpty()) throw new PatternSyntaxException("Empty expression", regex, -1);
+            return Pattern.compile(regex, flags);
         }
 
         StringBuilder regex = new StringBuilder("(?<!").append(WORD_CHAR).append(')');

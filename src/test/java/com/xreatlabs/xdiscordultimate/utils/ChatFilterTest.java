@@ -33,4 +33,11 @@ class ChatFilterTest {
         assertEquals(List.of("regex:("), invalid);
         assertTrue(partial.matches("bad"));
     }
+
+    @Test
+    void rejectsAnEmptyExpression() {
+        java.util.List<String> invalid = new java.util.ArrayList<>();
+        assertFalse(new ChatFilter(java.util.List.of("regex:", "regex:  "), invalid::add).matches("hello"));
+        assertEquals(2, invalid.size());
+    }
 }

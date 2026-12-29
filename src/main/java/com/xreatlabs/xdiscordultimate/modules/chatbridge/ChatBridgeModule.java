@@ -118,7 +118,7 @@ public class ChatBridgeModule extends Module implements Listener {
     @Override
     protected void onDisable() {
         // Unregister Discord listener
-        if (discordListener != null && plugin.getDiscordManager() != null && plugin.getDiscordManager().isReady()) {
+        if (discordListener != null && plugin.getDiscordManager() != null && plugin.getDiscordManager().getJDA() != null) {
             plugin.getDiscordManager().getJDA().removeEventListener(discordListener);
         }
         
@@ -859,14 +859,7 @@ public class ChatBridgeModule extends Module implements Listener {
             spec = plugin.getConfig().getString("discord.channels.logs", "");
         }
         if (spec == null || spec.trim().isEmpty()) return null;
-        spec = spec.trim();
-
-        if (spec.matches("\\d+")) {
-            TextChannel byId = plugin.getDiscordManager().getTextChannelById(spec);
-            if (byId != null) return byId;
-        }
-        net.dv8tion.jda.api.entities.Guild guild = plugin.getDiscordManager().getMainGuild();
-        return guild == null ? null : guild.getTextChannelsByName(spec, true).stream().findFirst().orElse(null);
+        return plugin.getDiscordManager().findTextChannel(spec);
     }
     
     private void sendSystemMessageFallbackWithPlayer(String message, Color color, String channelId, Player player) {
@@ -934,7 +927,8 @@ public class ChatBridgeModule extends Module implements Listener {
         String message = plugin.getConfig().getString("messages.death-message", 
             "%player% %death_message%");
         // Minecraft's own death messages already start with the player's name
-        if (message.contains("%player%") && deathMessage.startsWith(player.getName() + " ")) {
+        int playerAt = message.indexOf("%player%");
+        if (playerAt >= 0 && playerAt < message.indexOf("%death_message%") && deathMessage.startsWith(player.getName() + " ")) {
             deathMessage = deathMessage.substring(player.getName().length() + 1);
         }
         message = message.replace("%player%", player.getName())

@@ -77,4 +77,11 @@ class MoneyTransferTest {
         assertEquals(INVALID_AMOUNT, MoneyTransfer.transfer(sender, target, amount, 0));
         assertBalances(100, 0);
     }
+
+    @Test
+    void refusesABrokenBalance() {
+        sender.balance = Double.NaN;
+        assertEquals(INSUFFICIENT_FUNDS, MoneyTransfer.transfer(sender, target, 50, 0));
+        assertEquals(0, target.balance);
+    }
 }

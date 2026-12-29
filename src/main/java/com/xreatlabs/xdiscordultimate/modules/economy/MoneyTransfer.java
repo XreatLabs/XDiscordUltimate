@@ -35,7 +35,8 @@ final class MoneyTransfer {
         if (!isValidAmount(amount) || !Double.isFinite(cost) || cost < amount) {
             return Result.INVALID_AMOUNT;
         }
-        if (sender.balance() < cost) {
+        // Written this way round so that a NaN balance is refused too
+        if (!(sender.balance() >= cost)) {
             return Result.INSUFFICIENT_FUNDS;
         }
         if (!sender.withdraw(cost)) {

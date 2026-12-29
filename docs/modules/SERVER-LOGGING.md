@@ -9,7 +9,7 @@ Keys under `features.server-logging`:
 | Key | Default | Description |
 | --- | --- | --- |
 | `enabled` | `true` | Enables the module. |
-| `logs-channel-id` | `""` | Channel ID or name for event embeds. Falls back to `discord.channels.logs`. If neither is set, player commands are not sent to Discord. |
+| `logs-channel-id` | `""` | Channel ID or name for event embeds. Falls back to `discord.channels.logs`. If neither is set, player commands and advancements are not sent to Discord. |
 | `log-server-events` | `true` | Gates server event embeds such as startup and shutdown. |
 | `log-commands` | `true` | Logs console commands and player command usage. |
 | `log-advancements` | `true` | Posts significant advancements to the logs channel. |

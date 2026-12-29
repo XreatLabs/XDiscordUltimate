@@ -237,7 +237,7 @@ public class XDiscordUltimate extends JavaPlugin {
      */
     @Override
     public void saveConfig() {
-        String problem = findConfigError();
+        Exception problem = findConfigError();
         if (problem != null) {
             getLogger().severe("Not saving config.yml because it contains a mistake: " + problem);
             return;
@@ -245,21 +245,29 @@ public class XDiscordUltimate extends JavaPlugin {
         super.saveConfig();
     }
 
-    private String findConfigError() {
+    private Exception findConfigError() {
         File file = new File(getDataFolder(), "config.yml");
         if (!file.exists()) return null;
         try {
             new org.bukkit.configuration.file.YamlConfiguration().load(file);
             return null;
         } catch (Exception e) {
-            return e.getMessage();
+            return e;
         }
     }
 
+    static String errorLine(Exception problem) {
+        java.util.regex.Matcher line = java.util.regex.Pattern.compile("line (\\d+)").matcher(String.valueOf(problem.getMessage()));
+        String last = null;
+        while (line.find()) last = line.group(1);
+        return last == null ? "" : " near line " + last;
+    }
+
     public void reload() {
-        String problem = findConfigError();
+        Exception problem = findConfigError();
         if (problem != null) {
-            throw new IllegalStateException("config.yml contains a mistake: " + problem);
+            // The full error quotes lines from the file, so it only goes to the console
+            throw new IllegalStateException("config.yml contains a mistake" + errorLine(problem), problem);
         }
         reloadConfig();
         BundledAdminCleaner.clean(this);

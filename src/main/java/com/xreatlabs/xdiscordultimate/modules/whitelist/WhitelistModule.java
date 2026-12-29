@@ -231,7 +231,7 @@ public class WhitelistModule extends Module implements CommandExecutor {
         }
 
         // Random, so buttons from before a restart can never match a newer request
-        String requestId = UUID.randomUUID().toString().substring(0, 8);
+        String requestId = UUID.randomUUID().toString();
         WhitelistRequest request = new WhitelistRequest(
             requestId, username, requesterName, requesterDiscordId);
         requests.put(requestId, request);
@@ -455,7 +455,7 @@ public class WhitelistModule extends Module implements CommandExecutor {
 
     @Override
     protected void onDisable() {
-        if (listener != null && plugin.getDiscordManager() != null && plugin.getDiscordManager().isReady()) {
+        if (listener != null && plugin.getDiscordManager() != null && plugin.getDiscordManager().getJDA() != null) {
             plugin.getDiscordManager().getJDA().removeEventListener(listener);
         }
         PluginCommand cmd = plugin.getCommand("whitelistrequest");

@@ -23,7 +23,7 @@ Keys under `features.moderation`:
 
 A message is cancelled when it contains a filter word, six or more repeated letters (for example `aaaaaa`), or is longer than 5 characters and more than 70 percent uppercase. Filtered messages are logged to console, the database, and the Discord moderation channel.
 
-Spam detection also needs `auto-moderate`: a repeated message, or more than 3 messages within 1.5 seconds, is cancelled with a warning.
+Spam detection also needs `auto-moderate`: a repeated message, or more than 3 messages in a row, each sent within 1.5 seconds of the one before, is cancelled with a warning.
 
 ## Command logging
 

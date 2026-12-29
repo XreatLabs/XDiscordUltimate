@@ -24,7 +24,7 @@ The most comprehensive Discord integration plugin for Minecraft servers. Feature
 
 - **Starts without LuckPerms** - 1.3.0 failed to enable on servers that did not have LuckPerms installed.
 - **`/whitelist` works again** - the plugin's own command was hiding the Minecraft one. Players now use `/whitelistrequest`.
-- **Private commands stay private** - `/login`, `/register`, `/msg` and similar commands are never logged to Discord. Command logs go only to your logs channel, never to the chat channel.
+- **Private commands stay private** - `/login`, `/register`, `/msg` and similar commands are left out of the Discord command log. If you stream the console to Discord, the command name can still appear there, with everything after it hidden. Command logs go only to your logs channel, never to the chat channel.
 - **No unwanted pings** - Minecraft chat sent through a webhook can no longer mention `@everyone` or roles.
 - **Database fixes** - MySQL and PostgreSQL work, statistics are no longer reset by other updates, and 1.3.0 SQLite databases are upgraded automatically.
 - **Economy** - `/pay` cannot lose or duplicate money when a payment fails.

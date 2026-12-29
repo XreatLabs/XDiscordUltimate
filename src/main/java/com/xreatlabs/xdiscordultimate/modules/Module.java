@@ -17,6 +17,8 @@ public abstract class Module {
     protected final XDiscordUltimate plugin;
     private boolean enabled = false;
 
+    private boolean awaitingDiscord;
+
     public Module(XDiscordUltimate plugin) {
         this.plugin = plugin;
     }
@@ -89,9 +91,24 @@ public abstract class Module {
      */
     void start() {
         enable();
-        if (enabled && isDiscordReady()) {
+        awaitingDiscord = enabled && !isDiscordReady();
+        if (enabled && !awaitingDiscord) {
             onDiscordReady();
         }
+    }
+
+    /**
+     * Connect to Discord if the module was started while Discord was not connected.
+     */
+    void onDiscordReconnected() {
+        if (enabled && awaitingDiscord) {
+            awaitingDiscord = false;
+            onDiscordReady();
+        }
+    }
+
+    void discordNotified() {
+        awaitingDiscord = false;
     }
 
     /**

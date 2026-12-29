@@ -38,9 +38,8 @@ class BundledAdminCleanerTest {
         String last = "adminIDs:\n  - \"111\"\n  - '" + ID + "'\ngeneral:\n  debug: true\n";
         assertEquals(List.of("111"), admins(BundledAdminCleaner.removeFromText(last)));
 
-        String commentBetween = "adminIDs:\n  - " + ID + "\n  # me\n\n- '111'\ngeneral:\n  debug: true\n";
-        assertTrue(BundledAdminCleaner.removeFromText(commentBetween).contains("- '111'"));
-        assertFalse(BundledAdminCleaner.removeFromText(commentBetween).contains("adminIDs: []"));
+        String commentBetween = "adminIDs:\n  - " + ID + "\n  # me\n\n  - '111'\ngeneral:\n  debug: true\n";
+        assertEquals(List.of("111"), admins(BundledAdminCleaner.removeFromText(commentBetween)));
     }
 
     @Test
@@ -96,5 +95,31 @@ class BundledAdminCleanerTest {
             // Every default filter entry must compile
             new ChatFilter(config.getStringList("features.moderation.filter-words"), entry -> fail(entry));
         }
+    }
+
+    @Test
+    void leavesTheSameIdInOtherListsAlone() throws Exception {
+        String other = "other:\n  - \"" + ID + "\"\n";
+        String cleaned = BundledAdminCleaner.removeFromText(
+            other + "adminIDs:\n- \"" + ID + "\"\n- \"111\"\ngeneral:\n  debug: true\n" + other.replace("other", "last"));
+        assertEquals(List.of("111"), admins(cleaned));
+        assertTrue(cleaned.startsWith(other) && cleaned.endsWith(other.replace("other", "last")));
+    }
+
+    @Test
+    void triesAgainWhenTheConfigCouldNotBeSaved(@TempDir Path folder) throws Exception {
+        // A folder in place of the file makes every read and write fail, also for root
+        Files.createDirectory(folder.resolve("config.yml"));
+        YamlConfiguration config = new YamlConfiguration();
+        config.set("adminIDs", List.of(ID));
+        XDiscordUltimate plugin = mock(XDiscordUltimate.class);
+        when(plugin.getDataFolder()).thenReturn(folder.toFile());
+        when(plugin.getLogger()).thenReturn(Logger.getLogger("test"));
+        when(plugin.getConfig()).thenReturn(config);
+
+        BundledAdminCleaner.clean(plugin);
+
+        assertEquals(List.of(), config.getStringList("adminIDs"));
+        assertFalse(Files.exists(folder.resolve(BundledAdminCleaner.DONE_FILE)));
     }
 }

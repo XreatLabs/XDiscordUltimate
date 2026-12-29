@@ -59,7 +59,10 @@ final class MuteList {
         ConfigurationSection section = data.getConfigurationSection("mutes");
         if (section != null) {
             for (String id : section.getKeys(false)) {
-                put(id, section.getLong(id));
+                // A damaged entry must not turn into a permanent mute
+                if ((section.isLong(id) || section.isInt(id)) && section.getLong(id) >= 0) {
+                    put(id, section.getLong(id));
+                }
             }
         }
     }

@@ -1,5 +1,6 @@
 package com.xreatlabs.xdiscordultimate.utils;
 
+import org.bukkit.configuration.file.YamlConfiguration;
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
 import org.bukkit.configuration.file.FileConfiguration;
 
@@ -24,6 +25,9 @@ public final class BundledAdminCleaner {
 
     static final String DONE_FILE = "admin-cleanup.done";
 
+    /** The adminIDs line with everything up to the next top-level key. */
+    private static final Pattern SECTION = Pattern.compile(
+        "(?m)^adminIDs:[^\\n]*(?:\\n|\\z)(?:(?:[ \\t#-][^\\n]*|\\r?)(?:\\n|\\z))*+");
     private static final Pattern LIST_ENTRY = Pattern.compile(
         "(?m)^[ \\t]*-[ \\t]*['\"]?" + BUNDLED_ADMIN_ID + "['\"]?[ \\t]*(?:#.*)?(?:\\r?\\n|\\z)");
     private static final Pattern EMPTY_LIST = Pattern.compile(
@@ -39,8 +43,13 @@ public final class BundledAdminCleaner {
         if (new File(plugin.getDataFolder(), DONE_FILE).exists()) {
             return;
         }
-        removeBundledId(plugin);
-        markDone(plugin);
+        if (removeBundledId(plugin)) {
+            markDone(plugin);
+        } else {
+            plugin.getLogger().severe("SECURITY: could not remove Discord ID " + BUNDLED_ADMIN_ID + " from config.yml.");
+            plugin.getLogger().severe("It has no access while the server runs. Remove it from adminIDs yourself, or make");
+            plugin.getLogger().severe("config.yml writable. The plugin tries again on the next start.");
+        }
     }
 
     /**
@@ -57,9 +66,12 @@ public final class BundledAdminCleaner {
         }
     }
 
-    private static void removeBundledId(XDiscordUltimate plugin) {
+    /**
+     * Returns whether the config on disk no longer contains the ID.
+     */
+    private static boolean removeBundledId(XDiscordUltimate plugin) {
         if (!plugin.getConfig().getStringList("adminIDs").contains(BUNDLED_ADMIN_ID)) {
-            return;
+            return true;
         }
 
         File file = new File(plugin.getDataFolder(), "config.yml");
@@ -81,18 +93,35 @@ public final class BundledAdminCleaner {
             plugin.saveConfig();
         }
 
+        // saveConfig only logs when it fails
+        YamlConfiguration saved = new YamlConfiguration();
+        try {
+            saved.load(file);
+        } catch (Exception e) {
+            return false;
+        }
+        if (saved.getStringList("adminIDs").contains(BUNDLED_ADMIN_ID)) {
+            return false;
+        }
+
         plugin.getLogger().warning("SECURITY: removed Discord ID " + BUNDLED_ADMIN_ID + " from adminIDs.");
         plugin.getLogger().warning("It was shipped by mistake in the default config of older versions and had console access.");
         plugin.getLogger().warning("Check that adminIDs in config.yml only lists people you trust.");
         plugin.getLogger().warning("If this is your own account, add it again. It will not be removed a second time.");
+        return true;
     }
 
     static String removeFromText(String yaml) {
-        String cleaned = LIST_ENTRY.matcher(yaml).replaceAll("");
-        if (cleaned.equals(yaml)) {
+        Matcher section = SECTION.matcher(yaml);
+        if (!section.find()) {
             return yaml;
         }
-        return EMPTY_LIST.matcher(cleaned).replaceAll(match -> "adminIDs: []" + Matcher.quoteReplacement(match.group(1)));
+        String cleaned = LIST_ENTRY.matcher(section.group()).replaceAll("");
+        if (cleaned.equals(section.group())) {
+            return yaml;
+        }
+        cleaned = EMPTY_LIST.matcher(cleaned).replaceAll(match -> "adminIDs: []" + Matcher.quoteReplacement(match.group(1)));
+        return yaml.substring(0, section.start()) + cleaned + yaml.substring(section.end());
     }
 
     static List<String> without(List<String> ids) {

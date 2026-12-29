@@ -153,7 +153,7 @@ public class PlayerListener implements Listener {
 
         ChatBridgeModule chatBridge = plugin.getModuleManager().getModule(ChatBridgeModule.class);
         if (chatBridge != null) {
-            chatBridge.sendSystemMessage(message, EmbedUtils.WARNING, plugin.getConfig().getString("features.server-logging.logs-channel-id"));
+            chatBridge.sendLogMessage(message, EmbedUtils.WARNING);
         }
     }
 

@@ -68,7 +68,7 @@ public class VoiceChannelModule extends Module {
         if (updateTask != null) {
             updateTask.cancel();
         }
-        if (voiceListener != null && plugin.getDiscordManager() != null && plugin.getDiscordManager().isReady()) {
+        if (voiceListener != null && plugin.getDiscordManager() != null && plugin.getDiscordManager().getJDA() != null) {
             plugin.getDiscordManager().getJDA().removeEventListener(voiceListener);
         }
         
@@ -84,6 +84,7 @@ public class VoiceChannelModule extends Module {
         loadConfiguration();
         if (isDiscordReady()) {
             startUpdateTask();
+            SchedulerCompat.runTaskLaterAsync(plugin, this::updateStatusChannel, 60L);
         }
     }
 

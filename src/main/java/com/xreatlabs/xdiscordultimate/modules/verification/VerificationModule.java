@@ -194,7 +194,7 @@ public class VerificationModule extends Module {
     
     @Override
     protected void onDisable() {
-        if (verificationListener != null && plugin.getDiscordManager() != null && plugin.getDiscordManager().isReady()) {
+        if (verificationListener != null && plugin.getDiscordManager() != null && plugin.getDiscordManager().getJDA() != null) {
             plugin.getDiscordManager().getJDA().removeEventListener(verificationListener);
         }
 
@@ -286,7 +286,8 @@ public class VerificationModule extends Module {
         pendingVerifications.values().removeIf(pv -> pv.discordId.equals(discordId));
         
         // Create new pending verification
-        PendingVerification pending = new PendingVerification(discordId, discordName, code);
+        PendingVerification pending = new PendingVerification(discordId, discordName, code,
+            System.currentTimeMillis() + codeExpiryMinutes * 60_000L);
         pendingVerifications.put(code, pending);
         
         // Store in database
@@ -326,8 +327,8 @@ public class VerificationModule extends Module {
         if (pending == null) {
             DatabaseManager.VerificationCode dbCode = plugin.getDatabaseManager().getVerificationCode(code.toUpperCase());
             if (dbCode != null && !dbCode.isExpired()) {
-                // Create pending verification from database data, preserving the ORIGINAL creation timestamp
-                pending = new PendingVerification(dbCode.getDiscordId(), dbCode.getUsername(), dbCode.getCode(), dbCode.getCreatedAt());
+                // Create pending verification from database data, keeping the original end time
+                pending = new PendingVerification(dbCode.getDiscordId(), dbCode.getUsername(), dbCode.getCode(), dbCode.getExpiresAt());
                 pendingVerifications.put(code.toUpperCase(), pending);
             }
         }
@@ -338,8 +339,8 @@ public class VerificationModule extends Module {
             return;
         }
         
-        // Check if code is expired (uses the original creation timestamp)
-        if (System.currentTimeMillis() - pending.timestamp > codeExpiryMinutes * 60_000L) {
+        // Check if code is expired (a reload does not change codes that were already sent)
+        if (System.currentTimeMillis() > pending.expiresAt) {
             pendingVerifications.remove(code.toUpperCase());
             plugin.getDatabaseManager().removeVerificationCode(code.toUpperCase());
             registerFailedAttempt(player);
@@ -832,10 +833,9 @@ public class VerificationModule extends Module {
             @Override
             public void run() {
                 long now = System.currentTimeMillis();
-                long expiryTime = codeExpiryMinutes * 60 * 1000;
                 
                 pendingVerifications.entrySet().removeIf(entry ->
-                    now - entry.getValue().timestamp > expiryTime
+                    now > entry.getValue().expiresAt
                 );
                 
                 verificationCooldowns.entrySet().removeIf(entry ->
@@ -937,17 +937,13 @@ public class VerificationModule extends Module {
         final String discordId;
         final String discordName;
         final String code;
-        final long timestamp;
+        final long expiresAt;
         
-        PendingVerification(String discordId, String discordName, String code) {
-            this(discordId, discordName, code, System.currentTimeMillis());
-        }
-
-        PendingVerification(String discordId, String discordName, String code, long timestamp) {
+        PendingVerification(String discordId, String discordName, String code, long expiresAt) {
             this.discordId = discordId;
             this.discordName = discordName;
             this.code = code;
-            this.timestamp = timestamp;
+            this.expiresAt = expiresAt;
         }
     }
 }

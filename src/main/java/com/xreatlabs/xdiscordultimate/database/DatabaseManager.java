@@ -121,11 +121,13 @@ public class DatabaseManager {
         String username = mysql.getString("username", "root");
         String password = mysql.getString("password", "");
         boolean ssl = mysql.getBoolean("ssl", false);
+        // MySQL 8 accounts need this to log in without SSL. Someone between the two servers could use it
+        // to read the password, so on other machines it has to be allowed on purpose.
+        boolean allowKeyRetrieval = !ssl && mysql.getBoolean("allow-public-key-retrieval", isLocalHost(host));
         
         config.setJdbcUrl("jdbc:mysql://" + host + ":" + port + "/" + database + 
                          "?useSSL=" + ssl + "&autoReconnect=true" +
-                         // MySQL 8 accounts cannot log in over an unencrypted connection without this
-                         (ssl ? "" : "&allowPublicKeyRetrieval=true"));
+                         "&allowPublicKeyRetrieval=" + allowKeyRetrieval);
         config.setUsername(username);
         config.setPassword(password);
         config.setDriverClassName("com.mysql.cj.jdbc.Driver");
@@ -137,6 +139,10 @@ public class DatabaseManager {
         config.addDataSourceProperty("useServerPrepStmts", "true");
     }
     
+    static boolean isLocalHost(String host) {
+        return host.equalsIgnoreCase("localhost") || host.startsWith("127.") || host.equals("::1") || host.equals("[::1]");
+    }
+
     private void setupPostgreSQL(HikariConfig config) {
         // Configs from before 1.3.1 have no postgresql section
         ConfigurationSection postgres = connectionSettings("database.postgresql");
@@ -206,10 +212,44 @@ public class DatabaseManager {
         addColumnIfMissing(conn, "moderation_logs", "target_uuid", "VARCHAR(36)");
         addColumnIfMissing(conn, "ticket_messages", "message", "TEXT");
 
+        // SQLite neither limits text length nor enforces foreign keys here
+        if (dialect != Dialect.SQLITE) {
+            widenColumn(conn, "verified_users", "minecraft_name", "VARCHAR(64)", "");
+            widenColumn(conn, "verified_users", "discord_name", "VARCHAR(64)", "");
+            widenColumn(conn, "verification_codes", "code", "VARCHAR(64)", " NOT NULL");
+            widenColumn(conn, "verification_codes", "username", "VARCHAR(64)", "");
+            dropTicketPlayerKey(conn);
+        }
+
         if (dialect == Dialect.SQLITE) {
             // Older versions summed up Unix times in this column, so those values mean nothing
             try (Statement stmt = conn.createStatement()) {
                 stmt.executeUpdate("UPDATE player_stats SET last_seen = NULL WHERE typeof(last_seen) = 'integer'");
+            }
+        }
+    }
+
+    private void widenColumn(Connection conn, String table, String column, String type, String constraint) throws SQLException {
+        try (Statement stmt = conn.createStatement()) {
+            stmt.executeUpdate("ALTER TABLE " + table + (dialect == Dialect.MYSQL
+                ? " MODIFY " + column + " " + type + constraint
+                : " ALTER COLUMN " + column + " TYPE " + type));
+        }
+    }
+
+    /**
+     * 1.3.0 tied tickets to linked accounts, so players with tickets could not unlink or link again.
+     */
+    private void dropTicketPlayerKey(Connection conn) throws SQLException {
+        Set<String> keys = new HashSet<>();
+        try (ResultSet rs = conn.getMetaData().getImportedKeys(conn.getCatalog(), conn.getSchema(), "tickets")) {
+            while (rs.next()) {
+                if ("verified_users".equalsIgnoreCase(rs.getString("PKTABLE_NAME"))) keys.add(rs.getString("FK_NAME"));
+            }
+        }
+        try (Statement stmt = conn.createStatement()) {
+            for (String key : keys) {
+                stmt.executeUpdate("ALTER TABLE tickets DROP " + (dialect == Dialect.MYSQL ? "FOREIGN KEY " : "CONSTRAINT ") + key);
             }
         }
     }

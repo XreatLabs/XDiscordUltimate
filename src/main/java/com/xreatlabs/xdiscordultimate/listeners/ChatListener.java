@@ -71,8 +71,10 @@ public class ChatListener implements Listener {
             }
         }
 
-        // Check for spam detection
-        if (moderate && isSpamMessage(player, message)) {
+        // Messages sent while moderation is off do not count
+        if (!moderate) return;
+
+        if (isSpamMessage(player, message)) {
             event.setCancelled(true);
             plugin.getMessageManager().sendError(player, "chat.spam-warning");
             return;
@@ -152,20 +154,12 @@ public class ChatListener implements Listener {
             return true;
         }
         
-        // Check for message frequency (more than 3 messages in 5 seconds)
+        // Check for message frequency (more than 3 messages, each within 1.5 seconds of the one before)
         Long lastTime = lastMessageTime.get(uuid);
-        if (lastTime != null) {
-            if (currentTime - lastTime < 1500) { // 1.5 seconds
-                int count = messageCount.getOrDefault(uuid, 0) + 1;
-                messageCount.put(uuid, count);
-                
-                if (count > 3) {
-                    return true;
-                }
-            } else {
-                messageCount.put(uuid, 1);
-            }
+        if (lastTime != null && currentTime - lastTime < 1500) { // 1.5 seconds
+            return messageCount.merge(uuid, 1, Integer::sum) > 3;
         }
+        messageCount.put(uuid, 1);
         
         return false;
     }

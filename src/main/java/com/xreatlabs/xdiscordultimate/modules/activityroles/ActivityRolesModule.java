@@ -67,6 +67,7 @@ public class ActivityRolesModule extends Module implements Listener {
         loadConfiguration();
         if (isDiscordReady()) {
             startSyncTask();
+            SchedulerCompat.runTaskLaterAsync(plugin, this::syncAllPlayers, 100L);
         }
     }
 
@@ -166,6 +167,7 @@ public class ActivityRolesModule extends Module implements Listener {
     }
 
     private void syncPlayerRole(OfflinePlayer player, Guild guild) {
+        List<ActivityTier> tiers = this.tiers; // a reload can replace the list meanwhile
         String discordId = plugin.getDatabaseManager().getDiscordIdSync(player.getUniqueId());
         if (discordId == null) {
             return;

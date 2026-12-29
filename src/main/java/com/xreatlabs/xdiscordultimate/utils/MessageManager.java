@@ -340,20 +340,25 @@ public class MessageManager {
 
     /**
      * Fill in placeholders and apply colors. Gradients put a color code between all characters, which
-     * breaks up placeholders, so values go in first. Values that contain color codes themselves go in
-     * afterwards, so that player input cannot add colors.
+     * breaks up placeholders, so each one is first replaced by a single stand-in character. The values
+     * go in after coloring, without color codes, so that player input cannot change the message.
      */
     static String fill(String template, Map<String, String> placeholders, UnaryOperator<String> colorize) {
         String message = template;
+        Map<String, String> late = new HashMap<>();
+        char standIn = '\uE000';
         for (Map.Entry<String, String> entry : placeholders.entrySet()) {
-            String value = entry.getValue();
-            if (value != null && value.matches("[^&§<#]*")) {
+            String value = String.valueOf(entry.getValue());
+            if (value.matches("[^&§<#\uE000-\uF8FF]*")) {
                 message = message.replace(entry.getKey(), value);
+            } else {
+                late.put(String.valueOf(standIn), value.replaceAll("(?i)§[0-9a-fk-orx]", "").replace("§", ""));
+                message = message.replace(entry.getKey(), String.valueOf(standIn++));
             }
         }
         message = colorize.apply(message);
-        for (Map.Entry<String, String> entry : placeholders.entrySet()) {
-            message = message.replace(entry.getKey(), String.valueOf(entry.getValue()));
+        for (Map.Entry<String, String> entry : late.entrySet()) {
+            message = message.replace(entry.getKey(), entry.getValue());
         }
         return message;
     }

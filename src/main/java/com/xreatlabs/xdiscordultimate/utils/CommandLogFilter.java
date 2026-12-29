@@ -36,8 +36,7 @@ public final class CommandLogFilter {
         if (command == null) return "";
         String name = command.trim();
         if (name.startsWith("/")) name = name.substring(1);
-        int space = name.indexOf(' ');
-        if (space >= 0) name = name.substring(0, space);
+        name = name.trim().split("\\s", 2)[0];
         int namespace = name.lastIndexOf(':');
         if (namespace >= 0) name = name.substring(namespace + 1);
         return name.toLowerCase(Locale.ROOT);
@@ -55,6 +54,13 @@ public final class CommandLogFilter {
         if (base.isEmpty() || PRIVATE_COMMANDS.contains(base)) return false;
         return (ignoredCommands == null ? List.<String>of() : ignoredCommands).stream()
             .noneMatch(ignored -> baseCommand(ignored).equals(base));
+    }
+
+    /**
+     * Hide the arguments of a private command. Other commands are returned unchanged.
+     */
+    public static String redact(String command) {
+        return isPrivate(command) ? baseCommand(command) + " [hidden]" : command;
     }
 
     /**

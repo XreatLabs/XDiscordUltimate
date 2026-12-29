@@ -51,4 +51,15 @@ class MuteListTest {
         assertTrue(mutes.isMuted(permanent, 5));
         assertTrue(mutes.unmute(permanent));
     }
+
+    @Test
+    void damagedEntriesDoNotMuteForever() {
+        YamlConfiguration data = new YamlConfiguration();
+        data.set("mutes." + timed, "soon");
+        data.set("mutes." + permanent, -5);
+        MuteList mutes = new MuteList();
+        mutes.load(data);
+        assertFalse(mutes.isMuted(timed, 1));
+        assertFalse(mutes.isMuted(permanent, 1));
+    }
 }

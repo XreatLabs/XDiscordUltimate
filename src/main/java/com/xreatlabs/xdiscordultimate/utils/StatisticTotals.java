@@ -1,5 +1,6 @@
 package com.xreatlabs.xdiscordultimate.utils;
 
+import java.util.concurrent.ConcurrentHashMap;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -27,6 +28,20 @@ public final class StatisticTotals {
 
     private static final StatisticTotals NONE = new StatisticTotals(0, 0, 0);
     private static volatile File statsFolder;
+
+    /** Adding up an online player takes thousands of lookups, and several features ask for the same player. */
+    private static final long CACHE_MILLIS = 60_000L;
+    private static final Map<UUID, Cached> CACHE = new ConcurrentHashMap<>();
+
+    private static final class Cached {
+        final StatisticTotals totals;
+        final long expiresAt;
+
+        Cached(StatisticTotals totals, long expiresAt) {
+            this.totals = totals;
+            this.expiresAt = expiresAt;
+        }
+    }
 
     public final long blocksMined;
     /** Minecraft has no "blocks placed" statistic. Placing a block counts as using its item. */
@@ -60,10 +75,17 @@ public final class StatisticTotals {
     public static StatisticTotals of(OfflinePlayer player) {
         OfflinePlayer online = player.getPlayer();
         if (online != null) {
-            return new StatisticTotals(
+            long now = System.currentTimeMillis();
+            Cached cached = CACHE.get(player.getUniqueId());
+            if (cached != null && now < cached.expiresAt) return cached.totals;
+
+            StatisticTotals totals = new StatisticTotals(
                 sum(online, Statistic.MINE_BLOCK, Materials.BLOCKS),
                 sum(online, Statistic.USE_ITEM, Materials.BLOCK_ITEMS),
                 sum(online, Statistic.CRAFT_ITEM, Materials.ITEMS));
+            CACHE.values().removeIf(entry -> now >= entry.expiresAt);
+            CACHE.put(player.getUniqueId(), new Cached(totals, now + CACHE_MILLIS));
+            return totals;
         }
 
         // For offline players Bukkit reads the whole stats file again on every single call,

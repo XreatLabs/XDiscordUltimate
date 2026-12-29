@@ -96,7 +96,7 @@ public class BotConsoleModule extends Module {
     @Override
     protected void onDisable() {
         // Unregister Discord listener
-        if (consoleListener != null && plugin.getDiscordManager() != null && plugin.getDiscordManager().isReady()) {
+        if (consoleListener != null && plugin.getDiscordManager() != null && plugin.getDiscordManager().getJDA() != null) {
             plugin.getDiscordManager().getJDA().removeEventListener(consoleListener);
         }
         
@@ -447,7 +447,8 @@ public class BotConsoleModule extends Module {
         @Override
         public void onMessageReceived(MessageReceivedEvent event) {
             if (event.getAuthor().isBot()) return;
-            if (!event.getChannel().getName().equalsIgnoreCase(consoleChannelName)) return;
+            TextChannel consoleChannel = getConsoleChannel();
+            if (consoleChannel == null || !event.getChannel().getId().equals(consoleChannel.getId())) return;
             if (!enableConsoleInput) return;
             
             // Check permissions - Discord user must be in adminIDs list
@@ -813,10 +814,10 @@ public class BotConsoleModule extends Module {
         }
 
         ConsoleCommandRunner.run(plugin, command, result -> {
-            if (result.error == null) {
+            if (result.succeeded()) {
                 event.getMessage().addReaction(net.dv8tion.jda.api.entities.emoji.Emoji.fromUnicode("✅")).queue();
             }
-            if (result.error != null || !result.output.isEmpty()) {
+            if (!result.succeeded() || !result.output.isEmpty()) {
                 event.getMessage().reply(result.toDiscordMessage()).queue();
             }
             logCommandResult(event.getAuthor(), command, result);
@@ -825,6 +826,8 @@ public class BotConsoleModule extends Module {
 
     private void logCommandResult(net.dv8tion.jda.api.entities.User user, String command,
                                   ConsoleCommandRunner.Result result) {
+        // This line is streamed to Discord like any other console line
+        command = CommandLogFilter.redact(command);
         if (result.error != null) {
             error("Error executing console command '" + command + "' by " + user.getName(), result.error);
         } else {

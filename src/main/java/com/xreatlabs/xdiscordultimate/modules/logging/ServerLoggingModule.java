@@ -1,5 +1,6 @@
 package com.xreatlabs.xdiscordultimate.modules.logging;
 
+import com.xreatlabs.xdiscordultimate.utils.CommandLogFilter;
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
 import com.xreatlabs.xdiscordultimate.modules.Module;
 import com.xreatlabs.xdiscordultimate.utils.EmbedUtils;
@@ -174,7 +175,7 @@ public class ServerLoggingModule extends Module implements Listener {
     
     private String formatLogRecord(LogRecord record) {
         String level = record.getLevel().getName();
-        String message = record.getMessage();
+        String message = CommandLogFilter.redactConsoleLine(record.getMessage());
         String logger = record.getLoggerName();
         
         // Truncate long messages
@@ -205,6 +206,7 @@ public class ServerLoggingModule extends Module implements Listener {
         if (isSensitiveCommand(command)) {
             command = "[REDACTED COMMAND]";
         }
+        command = CommandLogFilter.redact(command);
         
         logServerEvent("Console Command", "Command executed: `" + command + "`", EmbedUtils.INFO);
     }

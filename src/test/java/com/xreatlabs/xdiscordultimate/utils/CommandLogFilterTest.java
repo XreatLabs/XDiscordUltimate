@@ -33,4 +33,12 @@ class CommandLogFilterTest {
         assertEquals(harmless, CommandLogFilter.redactConsoleLine(harmless));
         assertEquals("Done (1.2s)!", CommandLogFilter.redactConsoleLine("Done (1.2s)!"));
     }
+
+    @Test
+    void hidesArgumentsAfterAnyWhitespace() {
+        assertFalse(CommandLogFilter.shouldLog("/login\thunter2", List.of()));
+        assertEquals("login [hidden]", CommandLogFilter.redact("/authme:login hunter2"));
+        assertEquals("msg [hidden]", CommandLogFilter.redact("msg Steve secret"));
+        assertEquals("give Steve stone", CommandLogFilter.redact("give Steve stone"));
+    }
 }

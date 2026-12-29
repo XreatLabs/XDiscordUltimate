@@ -20,6 +20,8 @@ database:
 
 `type` accepts `sqlite` (default), `mysql`, or `postgresql`. The SQLite file lives inside `plugins/XDiscordUltimate/`. MySQL requires an existing database and valid credentials; `ssl` is appended to the JDBC URL as `useSSL`.
 
+If MySQL runs on another machine, set `ssl: true`. MySQL 8 accounts otherwise fail to log in with "Public Key Retrieval is not allowed". On a private network you trust, you can add `allow-public-key-retrieval: true` to the `mysql` section instead; on an open network that lets an attacker read the database password. It is always allowed when MySQL runs on the same machine.
+
 For PostgreSQL, set `type: "postgresql"` and fill in this section. Configs created before 1.3.1 do not have it, so add it there:
 
 ```yaml

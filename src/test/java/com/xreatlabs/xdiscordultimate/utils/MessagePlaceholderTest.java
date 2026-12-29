@@ -22,4 +22,15 @@ class MessagePlaceholderTest {
     void doesNotColorPlayerInput() {
         assertEquals("§7Reason: &cred", MessageManager.fill("&7Reason: %reason%", Map.of("%reason%", "&cred"), ColorUtils::parse));
     }
+
+    @Test
+    void fillsSpecialValuesInsideGradients() {
+        String filled = MessageManager.fill("<gradient:#FFAA00:#FF5555>Hi %player%!</gradient>", Map.of("%player%", "<A&B>"), ColorUtils::parse);
+        assertEquals("Hi <A&B>!", strip(filled));
+    }
+
+    @Test
+    void removesColorCodesFromValues() {
+        assertEquals("§7Reason: red", MessageManager.fill("&7Reason: %reason%", Map.of("%reason%", "§cred§"), ColorUtils::parse));
+    }
 }

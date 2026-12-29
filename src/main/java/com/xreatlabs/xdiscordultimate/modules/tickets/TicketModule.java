@@ -237,6 +237,12 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
         loadConfiguration();
         if (plugin.getDiscordManager() != null && plugin.getDiscordManager().isReady()) {
             createTicketPanel();
+            if (autoCloseInactive) startAutoCloseTask();
+        }
+        // Without a limit the running task would close every ticket
+        if (!autoCloseInactive && autoCloseTask != null) {
+            autoCloseTask.cancel();
+            autoCloseTask = null;
         }
     }
 
@@ -929,7 +935,7 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
     @Override
     protected void onDisable() {
         // Unregister Discord listener
-        if (listener != null && plugin.getDiscordManager() != null && plugin.getDiscordManager().isReady()) {
+        if (listener != null && plugin.getDiscordManager() != null && plugin.getDiscordManager().getJDA() != null) {
             plugin.getDiscordManager().getJDA().removeEventListener(listener);
         }
         if (autoCloseTask != null) {
@@ -1540,7 +1546,13 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
         return member.getRoles().stream().anyMatch(role -> role.getName().equalsIgnoreCase(value));
     }
 
-    private void notifyTicketFailure(String userId, String reason) {
+    private void notifyTicketFailure(String userId, String minecraftName, String reason) {
+        SchedulerCompat.runTask(plugin, () -> {
+            Player player = minecraftName == null ? null : plugin.getServer().getPlayerExact(minecraftName);
+            if (player != null) {
+                plugin.getMessageManager().sendRawMessage(player, "&cYour ticket could not be created: " + reason);
+            }
+        });
         Guild guild = plugin.getDiscordManager() != null ? plugin.getDiscordManager().getMainGuild() : null;
         if (guild == null) return;
         TextChannel panel = resolvePanelChannel(guild);
@@ -1587,6 +1599,7 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
             .thenAccept(minecraftUuid -> {
                 if (minecraftUuid == null) {
                     warning("Ticket not created for " + member.getEffectiveName() + ": no linked Minecraft account");
+                    notifyTicketFailure(userId, minecraftName, "your Minecraft account is not linked.");
                     return;
                 }
 
@@ -1594,7 +1607,7 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
                 plugin.getDatabaseManager().getOpenTicketsCount(minecraftUuid)
                     .thenAccept(openCount -> {
                         if (openCount >= maxOpenTickets) {
-                            notifyTicketFailure(userId, "you already have the maximum number of open tickets.");
+                            notifyTicketFailure(userId, minecraftName, "you already have the maximum number of open tickets.");
                             return;
                         }
                         if (checkTicketLimits(userId, finalType.id) != null) {
@@ -1606,7 +1619,7 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
                             .thenAccept(dbTicketId -> {
                                 if (dbTicketId <= 0) {
                                     plugin.getLogger().severe("Failed to create ticket in database");
-                                    notifyTicketFailure(userId, "the ticket could not be saved. Please try again.");
+                                    notifyTicketFailure(userId, minecraftName, "the ticket could not be saved. Please try again.");
                                     return;
                                 }
                                 
@@ -1617,15 +1630,21 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
                             .exceptionally(throwable -> {
                                 warning("Could not create ticket for " + member.getEffectiveName()
                                     + ": " + throwable.getMessage());
-                                notifyTicketFailure(userId, "the ticket could not be saved. Please try again.");
+                                notifyTicketFailure(userId, minecraftName, "the ticket could not be saved. Please try again.");
                                 return null;
                             });
                     })
                     .exceptionally(throwable -> {
                         warning("Could not read the open ticket count for " + member.getEffectiveName()
                             + ": " + throwable.getMessage());
+                        notifyTicketFailure(userId, minecraftName, "the database did not answer. Please try again.");
                         return null;
                     });
+            })
+            .exceptionally(throwable -> {
+                warning("Could not read the linked account of " + member.getEffectiveName() + ": " + throwable.getMessage());
+                notifyTicketFailure(userId, minecraftName, "the database did not answer. Please try again.");
+                return null;
             });
     }
 
@@ -1659,7 +1678,7 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
         } catch (Exception e) {
             warning("Could not create a channel for ticket #" + dbTicketId + ": " + e.getMessage());
             plugin.getDatabaseManager().closeTicket(dbTicketId);
-            notifyTicketFailure(userId, "the ticket channel could not be created. Please contact an administrator.");
+            notifyTicketFailure(userId, minecraftName, "the ticket channel could not be created. Please contact an administrator.");
             return;
         }
 

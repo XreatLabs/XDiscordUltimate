@@ -74,7 +74,7 @@ public class EconomyBridgeModule extends Module {
 
     @Override
     protected void onDisable() {
-        if (listener != null && plugin.getDiscordManager() != null && plugin.getDiscordManager().isReady()) {
+        if (listener != null && plugin.getDiscordManager() != null && plugin.getDiscordManager().getJDA() != null) {
             plugin.getDiscordManager().getJDA().removeEventListener(listener);
         }
     }

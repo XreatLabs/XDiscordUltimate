@@ -387,12 +387,14 @@ public class DiscordManager {
     public TextChannel findTextChannel(String idOrName) {
         if (idOrName == null || idOrName.trim().isEmpty() || !isReady()) return null;
         String value = idOrName.trim();
-        if (value.matches("\\d{17,20}")) {
-            TextChannel byId = jda.getTextChannelById(value);
+        Guild guild = getMainGuild();
+        if (guild == null) return null;
+        // 20 digits can be too large for an ID, which JDA answers with an exception
+        if (value.matches("\\d{17,19}")) {
+            TextChannel byId = guild.getTextChannelById(value);
             if (byId != null) return byId;
         }
-        Guild guild = getMainGuild();
-        return guild == null ? null : guild.getTextChannelsByName(value, true).stream().findFirst().orElse(null);
+        return guild.getTextChannelsByName(value, true).stream().findFirst().orElse(null);
     }
 
     public TextChannel getConsoleChannel() {

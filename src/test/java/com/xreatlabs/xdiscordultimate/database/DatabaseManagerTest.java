@@ -55,7 +55,7 @@ class DatabaseManagerTest {
         config.set("database.type", type);
         if (!type.equalsIgnoreCase("sqlite")) {
             URI uri = URI.create("db://" + System.getenv("XDU_TEST_" + type.toUpperCase()));
-            String[] user = uri.getUserInfo().split(":");
+            String[] user = uri.getUserInfo().split(":", 2);
             config.set("database." + type + ".host", uri.getHost());
             config.set("database." + type + ".port", uri.getPort());
             config.set("database." + type + ".database", uri.getPath().substring(1));
@@ -232,5 +232,35 @@ class DatabaseManagerTest {
     @Test
     void acceptsAnySpellingOfTheDatabaseType() throws Exception {
         assertNotNull(open("SQLite"));
+    }
+
+    @Test
+    void onlyLocalDatabasesSendTheKeyByDefault() {
+        assertTrue(DatabaseManager.isLocalHost("localhost") && DatabaseManager.isLocalHost("127.0.0.1"));
+        assertFalse(DatabaseManager.isLocalHost("db.example.com"));
+    }
+
+    @Test
+    void upgradesAMySqlDatabaseFromVersion130() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(System.getenv("XDU_TEST_MYSQL") != null);
+        UUID player = UUID.randomUUID();
+        DatabaseManager old = openEmpty("mysql");
+        try (Connection conn = old.getConnection(); Statement stmt = conn.createStatement()) {
+            stmt.execute("ALTER TABLE verified_users MODIFY minecraft_name VARCHAR(16), MODIFY discord_name VARCHAR(32)");
+            stmt.execute("ALTER TABLE verification_codes MODIFY code VARCHAR(10) NOT NULL, MODIFY username VARCHAR(16)");
+            stmt.execute("ALTER TABLE tickets ADD FOREIGN KEY (minecraft_uuid) REFERENCES verified_users(minecraft_uuid)");
+            stmt.execute("UPDATE schema_versions SET version_value = 1");
+        }
+        assertTrue(old.linkAccount(player, "111", "Steve", "steve").get());
+        assertTrue(old.createTicket(player, "Help").get() > 0);
+        assertThrows(Exception.class, () -> old.linkAccount(player, "222", "Steve", "steve").get());
+        old.close();
+
+        DatabaseManager database = open("mysql");
+        String longName = "a_discord_name_with_more_than_thirty_two_chars";
+        assertTrue(database.linkAccount(player, "222", "Steve", longName).get());
+        database.storeVerificationCode("222", "ABCDEF123456", longName, 5);
+        assertEquals("222", database.getVerificationCode("ABCDEF123456").getDiscordId());
+        assertEquals(1, database.getOpenTicketsCount(player).get());
     }
 }

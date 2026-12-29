@@ -117,7 +117,7 @@ public class XDiscordCommand implements CommandExecutor, TabCompleter {
                 }
                 plugin.getMessageManager().sendSuccess(sender, "Reloaded module: " + module.getName());
             } catch (Exception e) {
-                sender.sendMessage(color("<red>Failed to reload " + moduleName + ": " + e.getMessage()));
+                sender.sendMessage(color("<red>Failed to reload " + moduleName + ". Check the console for details."));
                 plugin.getLogger().log(Level.SEVERE, "Failed to reload module " + moduleName, e);
             }
             return;
@@ -130,7 +130,8 @@ public class XDiscordCommand implements CommandExecutor, TabCompleter {
             plugin.getMessageManager().sendMessage(sender, "general.reload-success");
         } catch (Exception e) {
             plugin.getMessageManager().sendMessage(sender, "general.reload-failed");
-            sender.sendMessage(color("&7" + e.getMessage()));
+            boolean yamlMistake = e.getCause() instanceof org.bukkit.configuration.InvalidConfigurationException;
+            sender.sendMessage(color("&7" + (yamlMistake ? e.getMessage() + ". " : "") + "Check the console for details."));
             plugin.getLogger().log(Level.SEVERE, "Failed to reload configuration", e);
         }
     }

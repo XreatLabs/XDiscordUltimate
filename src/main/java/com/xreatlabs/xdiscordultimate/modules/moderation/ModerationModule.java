@@ -107,7 +107,7 @@ public class ModerationModule extends Module implements Listener {
     @Override
     protected void onDisable() {
         // Unregister Discord listener
-        if (discordListener != null && plugin.getDiscordManager() != null && plugin.getDiscordManager().isReady()) {
+        if (discordListener != null && plugin.getDiscordManager() != null && plugin.getDiscordManager().getJDA() != null) {
             plugin.getDiscordManager().getJDA().removeEventListener(discordListener);
         }
         

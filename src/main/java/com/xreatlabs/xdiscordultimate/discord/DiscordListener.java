@@ -1,5 +1,6 @@
 package com.xreatlabs.xdiscordultimate.discord;
 
+import net.dv8tion.jda.api.events.StatusChangeEvent;
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
 import com.xreatlabs.xdiscordultimate.modules.announcements.AnnouncementModule;
 import com.xreatlabs.xdiscordultimate.modules.stats.PlayerStatsModule;
@@ -44,6 +45,12 @@ public class DiscordListener implements EventListener {
     public void onEvent(GenericEvent event) {
         if (event instanceof ReadyEvent) {
             onReady((ReadyEvent) event);
+        } else if (event instanceof StatusChangeEvent) {
+            if (((StatusChangeEvent) event).getNewStatus() == JDA.Status.CONNECTED) {
+                SchedulerCompat.runTask(plugin, () -> {
+                    if (plugin.getDiscordManager().isReady()) plugin.getModuleManager().onDiscordReconnected();
+                });
+            }
         } else if (event instanceof MessageReceivedEvent) {
             onMessageReceived((MessageReceivedEvent) event);
         } else if (event instanceof GuildMemberJoinEvent) {
@@ -111,13 +118,14 @@ public class DiscordListener implements EventListener {
         }
 
         int codeLength = plugin.getConfig().getInt("features.verification.code-length", 6);
-        if (!message.toLowerCase().startsWith("help") && message.matches("[A-Za-z0-9]{" + Math.max(1, codeLength) + "}")
-            && (message.matches(".*\\d.*") || message.equals(message.toUpperCase()))) {
+        if (!message.toLowerCase().startsWith("help") && message.matches("[A-Za-z0-9]{" + Math.max(1, codeLength) + "}")) {
+            // A lower-case word can be a code or just a word, so only answer it when the code exists
+            boolean surelyCode = message.matches(".*\\d.*") || message.equals(message.toUpperCase());
             message = message.toUpperCase();
             com.xreatlabs.xdiscordultimate.database.DatabaseManager.VerificationCode verificationCode = plugin.getDatabaseManager().getVerificationCode(message);
             if (verificationCode != null && !verificationCode.isExpired()) {
                 event.getChannel().sendMessage("Code accepted. Use `/verify " + message + "` in-game.").queue();
-            } else {
+            } else if (surelyCode) {
                 event.getChannel().sendMessage("Invalid or expired verification code.").queue();
             }
         } else if (message.toLowerCase().startsWith("help")) {

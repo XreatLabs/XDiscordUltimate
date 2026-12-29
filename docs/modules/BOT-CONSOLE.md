@@ -9,7 +9,7 @@ Keys under `features.bot-console`:
 | Key | Default | Description |
 | --- | --- | --- |
 | `enabled` | `true` | Enables the module. |
-| `console-channel` | `"bot-console"` | Channel used for console streaming and text commands. |
+| `console-channel` | `"bot-console"` | Channel name or ID, used for console streaming and text commands. |
 | `allow-dm` | `false` | Inverted in code: console input is enabled when this is `false`. |
 | `command-prefix` | `"!"` | Shipped key; text dispatch uses `discord.text-command-prefix` (`!`) instead. |
 
