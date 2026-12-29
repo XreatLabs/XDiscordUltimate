@@ -1,5 +1,6 @@
 package com.xreatlabs.xdiscordultimate.discord;
 
+import com.xreatlabs.xdiscordultimate.utils.Vanish;
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
 import com.xreatlabs.xdiscordultimate.utils.DiscordRateLimiter;
 import net.dv8tion.jda.api.JDA;
@@ -109,7 +110,7 @@ public class DiscordManager {
         }
 
         boolean useMembers = plugin.getConfig().getBoolean("discord.intents.members", true);
-        boolean usePresences = plugin.getConfig().getBoolean("discord.intents.presences", true);
+        boolean usePresences = plugin.getConfig().getBoolean("discord.intents.presences", false);
         boolean useMessageContent = plugin.getConfig().getBoolean("discord.intents.message-content", true);
 
         return CompletableFuture.supplyAsync(() -> {
@@ -122,6 +123,10 @@ public class DiscordManager {
                     GatewayIntent.GUILD_EMOJIS_AND_STICKERS,
                     GatewayIntent.DIRECT_MESSAGES
                 );
+                if (plugin.getConfigManager().isFeatureEnabled("chat-bridge")
+                    && plugin.getConfig().getBoolean("features.chat-bridge.show-typing-indicator", true)) {
+                    intents.add(GatewayIntent.GUILD_MESSAGE_TYPING);
+                }
                 if (useMembers) intents.add(GatewayIntent.GUILD_MEMBERS);
                 if (usePresences) intents.add(GatewayIntent.GUILD_PRESENCES);
                 if (useMessageContent) intents.add(GatewayIntent.MESSAGE_CONTENT);
@@ -133,7 +138,7 @@ public class DiscordManager {
                     .setEnabledIntents(intents)
                     .enableCache(CacheFlag.VOICE_STATE, CacheFlag.EMOJI, CacheFlag.ROLE_TAGS)
                     .disableCache(CacheFlag.SCHEDULED_EVENTS) // Explicitly disable scheduled events cache
-                    .addEventListeners(discordListener);
+                    .addEventListeners(discordListener, new SetupPanel(plugin));
                 if (useMembers) {
                     // Member chunking needs the Server Members intent
                     builder.setMemberCachePolicy(MemberCachePolicy.ALL)
@@ -153,7 +158,7 @@ public class DiscordManager {
                     plugin.getLogger().severe("Discord rejected the bot's gateway intents (error 4014).");
                     plugin.getLogger().severe("Enable Server Members Intent, Presence Intent and Message Content Intent");
                     plugin.getLogger().severe("in the Discord Developer Portal (Bot tab), or turn off the ones you do");
-                    plugin.getLogger().severe("not need under discord.intents in config.yml, then restart the server.");
+                    plugin.getLogger().severe("not need under discord.intents in config.yml, then run /xdiscord reconnect.");
                 } else {
                     plugin.getLogger().log(Level.SEVERE, "Failed to initialize Discord bot", e);
                 }
@@ -314,7 +319,7 @@ public class DiscordManager {
         String text = plugin.getConfig().getString("discord.activity.text", "Minecraft");
         
         // Replace placeholders
-        text = text.replace("%players%", String.valueOf(plugin.getServer().getOnlinePlayers().size()));
+        text = text.replace("%players%", String.valueOf(Vanish.visiblePlayers().size()));
         text = text.replace("%max%", String.valueOf(plugin.getServer().getMaxPlayers()));
         
         Activity activity;
@@ -379,6 +384,12 @@ public class DiscordManager {
             plugin.getLogger().warning("'" + id + "' is not a valid Discord channel ID. Please check your config.yml.");
             return null;
         }
+    }
+
+    /** Whether a channel is the one a setting names, by ID or by name. */
+    public static boolean isChannel(net.dv8tion.jda.api.entities.channel.Channel channel, String idOrName) {
+        if (idOrName == null || idOrName.isEmpty()) return false;
+        return channel.getId().equals(idOrName) || channel.getName().equalsIgnoreCase(idOrName);
     }
 
     /**

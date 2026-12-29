@@ -106,7 +106,7 @@ help:
   stats: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/stats [player] &8- &7Bekijk statistieken'
   report: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/report <player> <reason> &8- &7Rapporteer speler'
   must-verify: <gradient:#FFAA00:#FF5555>Verificatie Vereist!</gradient> &7Je moet je Discord-account verifiëren om spelers te rapporteren. Gebruik &e/verify &7in Discord.
-  help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/help &8- &7Toon dit menu'
+  help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/discordhelp &8- &7Toon dit menu'
 commands:
   verify: Koppel je Discord-account met Minecraft
   support: Maak een ondersteuningsticket voor stafhulp

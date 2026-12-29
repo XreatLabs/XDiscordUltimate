@@ -106,7 +106,7 @@ help:
   stats: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/stats [player] &8- &7통계 보기'
   report: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/report <player> <reason> &8- &7플레이어 신고'
   must-verify: <gradient:#FFAA00:#FF5555>인증 필요!</gradient> &7플레이어를 신고하려면 Discord 계정을 인증해야 합니다. Discord에서 &e/verify &7를 사용하세요.
-  help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/help &8- &7이 메뉴 표시'
+  help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/discordhelp &8- &7이 메뉴 표시'
 commands:
   verify: Discord 계정을 Minecraft에 연결
   support: 스태프 도움을 위한 지원 티켓 생성

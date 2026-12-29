@@ -63,6 +63,23 @@ public class SupportCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
+        String first = args[0].toLowerCase();
+        if (first.equals("list") && args.length == 1) {
+            ticketModule.listTickets(player);
+            return true;
+        }
+        if (first.equals("reply")) {
+            boolean numbered = args.length > 1 && args[1].matches("#?\\d+");
+            int from = numbered ? 2 : 1;
+            if (args.length <= from) {
+                plugin.getMessageManager().sendMessage(player, "tickets.reply-usage");
+            } else {
+                ticketModule.replyFromGame(player, numbered ? args[1].replace("#", "") : null,
+                    String.join(" ", Arrays.copyOfRange(args, from, args.length)));
+            }
+            return true;
+        }
+
         plugin.getDatabaseManager().getOpenTicketsCount(player.getUniqueId())
             .thenAccept(openCount -> {
                 int maxTickets = plugin.getConfig().getInt("features.tickets.max-open-tickets", 3);
@@ -98,6 +115,7 @@ public class SupportCommand implements CommandExecutor, TabCompleter {
 
         if (args.length == 1) {
             completions.addAll(Arrays.asList(
+                "reply", "list",
                 "I need help with",
                 "Bug report:",
                 "Question about",

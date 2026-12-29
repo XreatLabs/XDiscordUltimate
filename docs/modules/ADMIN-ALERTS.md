@@ -8,7 +8,7 @@ Keys under `features.admin-alerts`:
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `enabled` | `true` | Enables the module. |
+| `enabled` | `false` | Enables the module. |
 | `alert-channel` | `"admin-alerts"` | Channel name or ID where alerts are posted. |
 | `tps-threshold` | `15.0` | Alert when the 1-minute TPS drops below this value. |
 | `ram-threshold` | `90` | Alert when memory usage exceeds this percentage. |

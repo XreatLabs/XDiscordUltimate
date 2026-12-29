@@ -12,9 +12,6 @@ import org.bukkit.entity.Player;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -53,6 +50,10 @@ public class XDiscordCommand implements CommandExecutor, TabCompleter {
 
             case "reload":
                 handleReload(sender, args);
+                break;
+
+            case "reconnect":
+                handleReconnect(sender);
                 break;
 
             case "stats":
@@ -103,6 +104,18 @@ public class XDiscordCommand implements CommandExecutor, TabCompleter {
     
     private void handleSetup(CommandSender sender) {
         new XDiscordSetupCommand(plugin).onCommand(sender, null, "setup", new String[0]);
+    }
+
+    private void handleReconnect(CommandSender sender) {
+        plugin.getMessageManager().sendInfo(sender, "Connecting the Discord bot again...");
+        plugin.reconnectDiscord().whenComplete((connected, failure) ->
+            com.xreatlabs.xdiscordultimate.utils.SchedulerCompat.runTask(plugin, () -> {
+                if (failure == null && connected) {
+                    plugin.getMessageManager().sendSuccess(sender, "The Discord bot is online.");
+                } else {
+                    plugin.getMessageManager().sendError(sender, "The Discord bot could not connect. The console shows the reason.");
+                }
+            }));
     }
 
     private void handleReload(CommandSender sender, String[] args) {
@@ -519,6 +532,7 @@ public class XDiscordCommand implements CommandExecutor, TabCompleter {
         plugin.getMessageManager().sendMessageList(sender, "help.header");
 
         sender.sendMessage(color("  <gradient:#55FF55:#55FFFF>▸</gradient> &e/xdiscord setup &8- &7Interactive setup wizard"));
+        sender.sendMessage(color("  <gradient:#55FF55:#55FFFF>▸</gradient> &e/xdiscord reconnect &8- &7Connect the bot again"));
         sender.sendMessage(color("  <gradient:#55FF55:#55FFFF>▸</gradient> &e/xdiscord reload &8- &7Reload configuration"));
         sender.sendMessage(color("  <gradient:#55FF55:#55FFFF>▸</gradient> &e/xdiscord status &8- &7Show plugin status"));
         sender.sendMessage(color("  <gradient:#55FF55:#55FFFF>▸</gradient> &e/xdiscord modules &8- &7List all modules"));
@@ -600,7 +614,7 @@ public class XDiscordCommand implements CommandExecutor, TabCompleter {
         List<String> completions = new ArrayList<>();
         
         if (args.length == 1) {
-            completions.addAll(Arrays.asList("setup", "reload", "status", "stats", "modules", "debug", "admin", "export", "unlink", "help"));
+            completions.addAll(Arrays.asList("setup", "reconnect", "reload", "status", "stats", "modules", "debug", "admin", "export", "unlink", "help"));
         } else if (args.length == 2) {
             switch (args[0].toLowerCase()) {
                 case "debug":

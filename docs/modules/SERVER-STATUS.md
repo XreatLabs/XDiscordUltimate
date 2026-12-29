@@ -8,7 +8,7 @@ Keys under `features.server-status`:
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `enabled` | `true` | Enables the module. |
+| `enabled` | `false` | Enables the module. |
 | `channel-id` | `""` | Target Discord channel ID. Required. |
 | `update-interval` | `60` | Seconds between embed updates. |
 | `message-id` | `""` | ID of the status message. Written back automatically. |

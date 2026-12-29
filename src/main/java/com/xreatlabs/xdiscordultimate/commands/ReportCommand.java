@@ -1,5 +1,6 @@
 package com.xreatlabs.xdiscordultimate.commands;
 
+import com.xreatlabs.xdiscordultimate.utils.Vanish;
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
 import com.xreatlabs.xdiscordultimate.modules.moderation.ModerationModule;
 import com.xreatlabs.xdiscordultimate.utils.EmbedUtils;
@@ -190,7 +191,7 @@ public class ReportCommand implements CommandExecutor, TabCompleter {
         List<String> completions = new ArrayList<>();
 
         if (args.length == 1) {
-            completions.addAll(Bukkit.getOnlinePlayers().stream()
+            completions.addAll(Vanish.visiblePlayers().stream()
                 .map(Player::getName)
                 .filter(name -> !name.equals(sender.getName()))
                 .collect(Collectors.toList()));

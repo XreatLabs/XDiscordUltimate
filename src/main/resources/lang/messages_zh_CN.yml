@@ -106,7 +106,7 @@ help:
   stats: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/stats [player] &8- &7查看统计'
   report: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/report <player> <reason> &8- &7举报玩家'
   must-verify: <gradient:#FFAA00:#FF5555>需要验证!</gradient> &7您需要验证 Discord 账户才能举报玩家。在 Discord 中使用 &e/verify &7。
-  help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/help &8- &7显示此菜单'
+  help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/discordhelp &8- &7显示此菜单'
 commands:
   verify: 将您的Discord账户与Minecraft关联
   support: 创建支持工单以获取工作人员帮助

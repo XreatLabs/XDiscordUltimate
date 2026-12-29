@@ -23,12 +23,6 @@ import net.dv8tion.jda.api.interactions.components.buttons.Button;
 import net.dv8tion.jda.api.events.interaction.ModalInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.component.GenericComponentInteractionCreateEvent;
 import net.dv8tion.jda.api.events.interaction.component.StringSelectInteractionEvent;
-import net.dv8tion.jda.api.interactions.components.ActionRow;
-import net.dv8tion.jda.api.interactions.components.ItemComponent;
-import net.dv8tion.jda.api.interactions.components.LayoutComponent;
-import net.dv8tion.jda.api.interactions.components.selections.SelectMenu;
-import net.dv8tion.jda.api.interactions.components.selections.SelectOption;
-import net.dv8tion.jda.api.interactions.components.selections.StringSelectMenu;
 import net.dv8tion.jda.api.interactions.components.text.TextInput;
 import net.dv8tion.jda.api.interactions.components.text.TextInputStyle;
 import net.dv8tion.jda.api.interactions.modals.Modal;
@@ -41,63 +35,30 @@ import org.bukkit.entity.Player;
 
 import java.awt.*;
 import java.io.File;
-import java.io.FileWriter;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Date;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import com.xreatlabs.xdiscordultimate.utils.SchedulerCompat;
 
 @DependsOn({"verification"})
-public class TicketModule extends Module implements org.bukkit.event.Listener {
-
-    public enum TicketPriority {
-        LOW("LOW", "🟢", new Color(0x4CAF50)),
-        MEDIUM("MEDIUM", "🟡", new Color(0xFFC107)),
-        HIGH("HIGH", "🟠", new Color(0xFF9800)),
-        URGENT("URGENT", "🔴", new Color(0xE53935));
-
-        // Configurable display values
-        public String label;
-        public String emoji;
-        public Color color;
-
-        TicketPriority(String label, String emoji, Color color) {
-            this.label = label;
-            this.emoji = emoji;
-            this.color = color;
-        }
-
-        public static TicketPriority fromString(String value) {
-            if (value == null) return MEDIUM;
-            switch (value.toUpperCase().trim()) {
-                case "LOW": return LOW;
-                case "HIGH": return HIGH;
-                case "URGENT":
-                case "CRITICAL": return URGENT;
-                case "MEDIUM":
-                default: return MEDIUM;
-            }
-        }
-    }
+public class TicketModule extends Module {
 
     private TicketListener listener;
-    private String ticketCategoryName;
-    private String ticketChannelName;
-    private String transcriptChannelName;
+    String ticketCategoryName;
+    String ticketChannelName;
+    String transcriptChannelName;
     private String supportRoleName;
-    private int maxOpenTickets;
-    private boolean autoCloseInactive;
-    private int inactiveHours;
+    int maxOpenTickets;
+    boolean autoCloseInactive;
+    int inactiveHours;
     private boolean autoCloseWarningEnabled;
     private int autoCloseWarningMinutes;
     private boolean playerCanClose;
@@ -113,14 +74,11 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
     private String panelFooter;
     private String panelImage;
     private String panelThumbnail;
-    private String panelButtonLabel;
+    String panelButtonLabel;
     private String panelButtonEmoji;
     private String panelButtonStyle;
     private String panelMode;
     private String panelSelectPlaceholder;
-    private final Map<String, PanelConfig> panels = new LinkedHashMap<>();
-    private final Map<String, String> panelChannelIds = new ConcurrentHashMap<>();
-    private final Map<String, String> panelMessageIds = new ConcurrentHashMap<>();
 
     // Welcome embed customization
     private String welcomeTitle;
@@ -140,29 +98,44 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
     private int creationCooldownSeconds;
     private final Map<String, Integer> maxOpenPerType = new HashMap<>();
     private boolean feedbackEnabled;
-    private String transcriptFormat;
+    String transcriptFormat;
     private final Map<String, Long> creationCooldowns = new ConcurrentHashMap<>();
 
     // Ticket types (ordered, first one is the default)
-    private final Map<String, TicketType> ticketTypes = new LinkedHashMap<>();
+    final Map<String, TicketType> ticketTypes = new LinkedHashMap<>();
 
     // Panel persistence (tickets.yml)
     private File dataFile;
     private FileConfiguration data;
-    private String panelChannelId = "";
-    private String panelMessageId = "";
-
-    // GUI state
-    private final Map<java.util.UUID, List<TicketType>> openGuis = new ConcurrentHashMap<>();
 
     // Active tickets
-    private final Map<String, Ticket> activeTickets = new ConcurrentHashMap<>();
+    final Map<String, Ticket> activeTickets = new ConcurrentHashMap<>();
     private final Map<String, String> channelToTicket = new ConcurrentHashMap<>();
     private final Map<String, Integer> userTicketCount = new ConcurrentHashMap<>();
     private org.bukkit.scheduler.BukkitTask autoCloseTask;
+
+    // Closed tickets whose channel still exists, so they can be reopened
+    private final Map<String, Ticket> closedTickets = new ConcurrentHashMap<>();
+    private final Map<String, java.util.concurrent.ScheduledFuture<?>> pendingDeletions = new ConcurrentHashMap<>();
+    private volatile boolean unsavedChanges;
+    private volatile boolean restored;
+    private org.bukkit.scheduler.BukkitTask saveTask;
+
+    private boolean confirmClose;
+    private boolean inGameReplies;
+    private final TicketPanels panels;
+    private final TicketMenu menu;
+    private final TicketTranscripts transcripts;
+    private final TicketReplies replies;
+    private final TicketEditor editor;
     
     public TicketModule(XDiscordUltimate plugin) {
         super(plugin);
+        panels = new TicketPanels(plugin, this);
+        menu = new TicketMenu(plugin, this);
+        transcripts = new TicketTranscripts(plugin, this);
+        replies = new TicketReplies(plugin, this);
+        editor = new TicketEditor(plugin, this);
     }
     
     @Override
@@ -180,7 +153,11 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
         loadConfiguration();
         backupTicketData();
         loadData();
-        Bukkit.getPluginManager().registerEvents(this, plugin);
+        Bukkit.getPluginManager().registerEvents(menu, plugin);
+        Bukkit.getPluginManager().registerEvents(replies, plugin);
+        saveTask = SchedulerCompat.runTaskTimerAsync(plugin, () -> {
+            if (unsavedChanges) saveActiveTickets();
+        }, 1200L, 1200L);
         info("Ticket module enabled - waiting for Discord...");
     }
 
@@ -222,7 +199,7 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
             recoverOpenTicketsFromDatabase();
 
             // Create or update the ticket panel
-            createTicketPanel();
+            postPanels();
             
             // Start auto-close task
             if (autoCloseInactive) {
@@ -236,7 +213,7 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
     public void reloadConfig() {
         loadConfiguration();
         if (plugin.getDiscordManager() != null && plugin.getDiscordManager().isReady()) {
-            createTicketPanel();
+            postPanels();
             if (autoCloseInactive) startAutoCloseTask();
         }
         // Without a limit the running task would close every ticket
@@ -260,6 +237,10 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
                         .addOption(OptionType.USER, "user", "Member to add", true),
                     new SubcommandData("removeuser", "Remove a member from the current ticket")
                         .addOption(OptionType.USER, "user", "Member to remove", true),
+                    new SubcommandData("unclaim", "Hand the current ticket back to the team"),
+                    new SubcommandData("reopen", "Open the closed ticket in this channel again"),
+                    new SubcommandData("stats", "Show how many tickets the staff handled")
+                        .addOption(OptionType.INTEGER, "days", "Only count the last days", false),
                     new SubcommandData("info", "Show your open tickets and active ticket count"),
                     new SubcommandData("panel", "Post or refresh a ticket panel")
                         .addOption(OptionType.STRING, "id", "Panel id from config (empty for all panels)", false),
@@ -303,7 +284,7 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
 
         // Subcommand group: /ticket edit <title|description|priority|addbutton|removebutton>
         if ("edit".equals(event.getSubcommandGroup())) {
-            handleSlashTicketEdit(event, member, subcommand);
+            editor.handle(event, member, subcommand);
             return true;
         }
 
@@ -324,6 +305,21 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
 
         if ("removeuser".equals(subcommand)) {
             handleSlashParticipant(event, member, false);
+            return true;
+        }
+
+        if ("unclaim".equals(subcommand)) {
+            unclaim(event);
+            return true;
+        }
+
+        if ("reopen".equals(subcommand)) {
+            reopen(event, event.getChannel().getId());
+            return true;
+        }
+
+        if ("stats".equals(subcommand)) {
+            showStaffStats(event, member);
             return true;
         }
 
@@ -351,9 +347,9 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
         }
         String requested = event.getOption("id") != null ? event.getOption("id").getAsString().trim() : "";
         int posted = 0;
-        for (PanelConfig panel : panels.values()) {
+        for (PanelConfig panel : panels.panels.values()) {
             if (!requested.isEmpty() && !panel.id.equalsIgnoreCase(requested)) continue;
-            postOrUpdatePanel(event.getGuild(), panel);
+            panels.post(event.getGuild(), panel);
             posted++;
         }
         if (posted == 0) {
@@ -367,210 +363,7 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
             .setEphemeral(true).queue();
     }
 
-    private void handleSlashTicketEdit(SlashCommandInteractionEvent event, Member member, String editType) {
-        resolveTicketFromEvent(event, ticket -> applyTicketEdit(event, member, editType, ticket));
-    }
-
-    private void applyTicketEdit(SlashCommandInteractionEvent event, Member member, String editType, Ticket ticket) {
-        if (!checkEditPermission(event, member, ticket)) return;
-
-        switch (editType == null ? "" : editType.toLowerCase()) {
-            case "title":
-                handleEditTitle(event, member, ticket);
-                break;
-            case "description":
-                handleEditDescription(event, member, ticket);
-                break;
-            case "priority":
-                handleEditPriority(event, member, ticket);
-                break;
-            case "addbutton":
-                handleEditAddButton(event, member, ticket);
-                break;
-            case "removebutton":
-                handleEditRemoveButton(event, member, ticket);
-                break;
-            default:
-                event.replyEmbeds(EmbedUtils.errorEmbed("Unknown Edit",
-                        "Unknown ticket edit operation.").build())
-                    .setEphemeral(true).queue();
-        }
-    }
-
-    private void handleEditTitle(SlashCommandInteractionEvent event, Member member, Ticket ticket) {
-        String newTitle = event.getOption("title").getAsString().trim();
-        if (newTitle.isEmpty() || newTitle.length() > 100) {
-            event.replyEmbeds(EmbedUtils.errorEmbed("Invalid Title",
-                    "Title must be between 1 and 100 characters.").build())
-                .setEphemeral(true).queue();
-            return;
-        }
-        String oldTitle = ticket.subject;
-        ticket.subject = newTitle;
-        persistSubjectChange(ticket, newTitle);
-        refreshWelcomeMessage(ticket);
-        updateChannelTopic(ticket);
-        event.replyEmbeds(EmbedUtils.successEmbed("Title Updated",
-                "Ticket title changed from **" + oldTitle + "** to **" + newTitle + "**.").build())
-            .queue();
-        info("Ticket #" + ticket.id + " title changed from '" + oldTitle + "' to '" + newTitle
-            + "' by " + member.getEffectiveName());
-        logTicketAction(ticket.id, "title-edited", member.getEffectiveName());
-        saveActiveTickets();
-    }
-
-    private void handleEditDescription(SlashCommandInteractionEvent event, Member member, Ticket ticket) {
-        String newDescription = event.getOption("description").getAsString().trim();
-        if (newDescription.isEmpty() || newDescription.length() > 1000) {
-            event.replyEmbeds(EmbedUtils.errorEmbed("Invalid Description",
-                    "Description must be between 1 and 1000 characters.").build())
-                .setEphemeral(true).queue();
-            return;
-        }
-        ticket.description = newDescription;
-        refreshWelcomeMessage(ticket);
-        event.replyEmbeds(EmbedUtils.successEmbed("Description Updated",
-                "Ticket description has been updated.").build()).queue();
-        info("Ticket #" + ticket.id + " description updated by " + member.getEffectiveName());
-        logTicketAction(ticket.id, "description-edited", member.getEffectiveName());
-    }
-
-    private void handleEditPriority(SlashCommandInteractionEvent event, Member member, Ticket ticket) {
-        String levelStr = event.getOption("level").getAsString();
-        TicketPriority newPriority = TicketPriority.fromString(levelStr);
-        TicketPriority oldPriority = ticket.priority != null ? ticket.priority : TicketPriority.MEDIUM;
-        ticket.priority = newPriority;
-        refreshWelcomeMessage(ticket);
-        updateChannelTopic(ticket);
-
-        EmbedBuilder reply = EmbedUtils.successEmbed("Priority Updated",
-                "Ticket #" + ticket.id + " priority changed from " + oldPriority.label + " to " + newPriority.label + ".")
-            .setColor(newPriority.color);
-        event.replyEmbeds(reply.build()).queue();
-
-        TextChannel channel = event.getGuild().getTextChannelById(ticket.channelId);
-        if (channel != null) {
-            EmbedBuilder broadcast = EmbedUtils.infoEmbed("Priority Updated",
-                    "Ticket #" + ticket.id + " is now " + newPriority.label)
-                .setColor(newPriority.color);
-            channel.sendMessageEmbeds(broadcast.build()).queue();
-        }
-        info("Ticket #" + ticket.id + " priority changed from " + oldPriority.label
-            + " to " + newPriority.label + " by " + member.getEffectiveName());
-        logTicketAction(ticket.id, "priority-edited", member.getEffectiveName());
-        saveActiveTickets();
-    }
-
-    private void handleEditAddButton(SlashCommandInteractionEvent event, Member member, Ticket ticket) {
-        String label = event.getOption("label").getAsString().trim();
-        String styleStr = event.getOption("style").getAsString().trim().toUpperCase();
-        String target = event.getOption("target") != null ? event.getOption("target").getAsString() : null;
-
-        if (label.isEmpty() || label.length() > 80) {
-            event.replyEmbeds(EmbedUtils.errorEmbed("Invalid Label",
-                    "Button label must be between 1 and 80 characters.").build())
-                .setEphemeral(true).queue();
-            return;
-        }
-        // Reject duplicate labels
-        if (ticket.welcomeButtons.stream().anyMatch(b -> label.equals(b.getLabel()))) {
-            event.replyEmbeds(EmbedUtils.errorEmbed("Duplicate Button",
-                    "A button with that label already exists.").build())
-                .setEphemeral(true).queue();
-            return;
-        }
-
-        Button button;
-        try {
-            switch (styleStr) {
-                case "LINK":
-                    if (target == null || target.isEmpty()) {
-                        event.replyEmbeds(EmbedUtils.errorEmbed("Missing URL",
-                                "LINK style requires a URL target.").build())
-                            .setEphemeral(true).queue();
-                        return;
-                    }
-                    if (!target.startsWith("http://") && !target.startsWith("https://")) {
-                        event.replyEmbeds(EmbedUtils.errorEmbed("Invalid URL",
-                                "Link buttons require an http(s) URL.").build())
-                            .setEphemeral(true).queue();
-                        return;
-                    }
-                    button = Button.link(target, label);
-                    break;
-                case "PRIMARY":
-                    button = Button.primary(sanitizeCustomId(target, label), label);
-                    break;
-                case "SECONDARY":
-                    button = Button.secondary(sanitizeCustomId(target, label), label);
-                    break;
-                case "SUCCESS":
-                    button = Button.success(sanitizeCustomId(target, label), label);
-                    break;
-                case "DANGER":
-                    button = Button.danger(sanitizeCustomId(target, label), label);
-                    break;
-                default:
-                    event.replyEmbeds(EmbedUtils.errorEmbed("Invalid Style",
-                            "Style must be PRIMARY, SECONDARY, SUCCESS, DANGER, or LINK.").build())
-                        .setEphemeral(true).queue();
-                    return;
-            }
-        } catch (IllegalArgumentException e) {
-            event.replyEmbeds(EmbedUtils.errorEmbed("Invalid Button",
-                    "Could not create button: " + e.getMessage()).build())
-                .setEphemeral(true).queue();
-            return;
-        }
-
-        // Discord allows at most 5 buttons in a row
-        if (ticket.welcomeButtons.size() >= 5) {
-            event.replyEmbeds(EmbedUtils.errorEmbed("Button Limit Reached",
-                    "A ticket can have at most 5 buttons. Remove one first.").build())
-                .setEphemeral(true).queue();
-            return;
-        }
-
-        ticket.welcomeButtons.add(button);
-        refreshWelcomeMessage(ticket);
-        event.replyEmbeds(EmbedUtils.successEmbed("Button Added",
-                "Button **" + label + "** (" + styleStr + ") added to the ticket.").build()).queue();
-        info("Ticket #" + ticket.id + " button added '" + label + "' (" + styleStr + ") by "
-            + member.getEffectiveName());
-        logTicketAction(ticket.id, "button-added", member.getEffectiveName());
-    }
-
-    private void handleEditRemoveButton(SlashCommandInteractionEvent event, Member member, Ticket ticket) {
-        String label = event.getOption("label").getAsString().trim();
-        boolean removed = ticket.welcomeButtons.removeIf(b -> label.equals(b.getLabel()));
-        if (!removed) {
-            event.replyEmbeds(EmbedUtils.errorEmbed("Button Not Found",
-                    "No button with label **" + label + "** exists on this ticket.").build())
-                .setEphemeral(true).queue();
-            return;
-        }
-        refreshWelcomeMessage(ticket);
-        event.replyEmbeds(EmbedUtils.successEmbed("Button Removed",
-                "Button **" + label + "** removed from the ticket.").build()).queue();
-        info("Ticket #" + ticket.id + " button removed '" + label + "' by " + member.getEffectiveName());
-        logTicketAction(ticket.id, "button-removed", member.getEffectiveName());
-    }
-
-    private String sanitizeCustomId(String target, String label) {
-        if (target != null && !target.isEmpty()) {
-            String trimmed = target.length() > 100 ? target.substring(0, 100) : target;
-            return trimmed.replaceAll("[^a-zA-Z0-9_:-]", "_");
-        }
-        return ("ticket_" + ticketSafeId() + "_" + label)
-            .replaceAll("[^a-zA-Z0-9_:-]", "_")
-            .substring(0, Math.min(100, label.length() + 16));
-    }
-
-    private String ticketSafeId() {
-        return String.valueOf(System.currentTimeMillis());
-    }
-
-    private void updateChannelTopic(Ticket ticket) {
+    void updateChannelTopic(Ticket ticket) {
         if (plugin.getDiscordManager() == null || !plugin.getDiscordManager().isReady()) return;
         Guild guild = plugin.getDiscordManager().getMainGuild();
         if (guild == null) return;
@@ -747,7 +540,7 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
         }
 
         event.getMessage().reply("Closing ticket...").queue();
-        closeTicket(ticketId, member.getEffectiveName(), reason.isEmpty() ? null : reason);
+        closeTicket(ticketId, member, reason.isEmpty() ? null : reason);
     }
 
     private boolean canMemberClose(Member member, Ticket ticket) {
@@ -833,7 +626,7 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
             : null;
         event.replyEmbeds(EmbedUtils.infoEmbed("Closing Ticket",
                 "This ticket will be closed shortly.").build()).queue();
-        closeTicket(ticketId, member.getEffectiveName(), reason == null || reason.isEmpty() ? null : reason);
+        closeTicket(ticketId, member, reason == null || reason.isEmpty() ? null : reason);
     }
 
     private void handleSlashParticipant(SlashCommandInteractionEvent event, Member member, boolean add) {
@@ -942,140 +735,113 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
             autoCloseTask.cancel();
             autoCloseTask = null;
         }
-        for (java.util.UUID viewer : new ArrayList<>(openGuis.keySet())) {
-            Player player = Bukkit.getPlayer(viewer);
-            if (player != null) player.closeInventory();
-        }
-        openGuis.clear();
-        
+        saveTask.cancel();
+        menu.closeAll();
+        org.bukkit.event.HandlerList.unregisterAll(menu);
+        org.bukkit.event.HandlerList.unregisterAll(replies);
+        pendingDeletions.values().forEach(deletion -> deletion.cancel(false)); // continues after the next start
+        pendingDeletions.clear();
+
         // Save active tickets, then forget them so enabling again does not count them twice
         saveActiveTickets();
+        restored = false;
         activeTickets.clear();
+        closedTickets.clear();
         channelToTicket.clear();
         userTicketCount.clear();
         
         info("Ticket module disabled");
     }
     
+    private void postPanels() {
+        Guild guild = plugin.getDiscordManager().getMainGuild();
+        if (guild != null) panels.postAll();
+    }
+
+    void log(String message) {
+        info(message);
+    }
+
+    void warn(String message) {
+        warning(message);
+    }
+
+    void trace(String message) {
+        debug(message);
+    }
+
     private void loadConfiguration() {
-        org.bukkit.configuration.ConfigurationSection config = getConfig();
+        ConfigurationSection config = getConfig() != null ? getConfig() : new org.bukkit.configuration.MemoryConfiguration();
 
-        if (config != null) {
-            ticketCategoryName = config.getString("ticket-category", "Support Tickets");
-            ticketChannelName = config.getString("ticket-panel-channel", config.getString("transcript-channel", "ticket-logs"));
-            transcriptChannelName = config.getString("transcript-channel", "ticket-logs");
-            supportRoleName = config.getString("support-role", "Support");
-            maxOpenTickets = config.getInt("max-open-tickets", 3);
-            autoCloseInactive = config.getInt("auto-close-hours", 48) > 0;
-            inactiveHours = config.getInt("auto-close-hours", 48);
-            autoCloseWarningEnabled = config.getBoolean("auto-close-warning-enabled", true);
-            // Default: warn 1 hour before close
-            autoCloseWarningMinutes = config.getInt("auto-close-warning-minutes", 60);
-            playerCanClose = config.getBoolean("player-close", true);
-            saveTranscript = config.getBoolean("save-transcript", true);
-            closeDeleteDelaySeconds = config.getInt("close-delete-delay-seconds", 10);
-            channelNameFormat = config.getString("channel-name-format", "ticket-%id%");
-            channelTopicFormat = config.getString("channel-topic-format",
-                "Support ticket for %user% | MC: %minecraft% | Priority: %priority% | Type: %type%");
+        ticketCategoryName = config.getString("ticket-category", "Support Tickets");
+        ticketChannelName = config.getString("ticket-panel-channel", config.getString("transcript-channel", "ticket-logs"));
+        transcriptChannelName = config.getString("transcript-channel", "ticket-logs");
+        supportRoleName = config.getString("support-role", "Support");
+        maxOpenTickets = config.getInt("max-open-tickets", 3);
+        autoCloseInactive = config.getInt("auto-close-hours", 48) > 0;
+        inactiveHours = config.getInt("auto-close-hours", 48);
+        autoCloseWarningEnabled = config.getBoolean("auto-close-warning-enabled", true);
+        // Default: warn 1 hour before close
+        autoCloseWarningMinutes = config.getInt("auto-close-warning-minutes", 60);
+        playerCanClose = config.getBoolean("player-close", true);
+        saveTranscript = config.getBoolean("save-transcript", true);
+        closeDeleteDelaySeconds = config.getInt("close-delete-delay-seconds", 10);
+        channelNameFormat = config.getString("channel-name-format", "ticket-%id%");
+        channelTopicFormat = config.getString("channel-topic-format",
+            "Support ticket for %user% | MC: %minecraft% | Priority: %priority% | Type: %type%");
 
-            panelTitle = config.getString("panel.title", "Support Tickets");
-            panelDescription = config.getString("panel.description",
-                "Create a ticket for help from staff.\n\n"
-                    + "• Max %max_tickets% open tickets per user\n"
-                    + "• Tickets close after %auto_close_hours% hours of inactivity\n"
-                    + "• Be respectful to support staff");
-            panelColorHex = config.getString("panel.color", "");
-            panelFooter = config.getString("panel.footer", "XDiscordUltimate Tickets");
-            panelImage = config.getString("panel.image", "");
-            panelThumbnail = config.getString("panel.thumbnail", "");
-            panelButtonLabel = config.getString("panel.button-label", "Create Ticket");
-            panelButtonEmoji = config.getString("panel.button-emoji", "🎫");
-            panelButtonStyle = config.getString("panel.button-style", "PRIMARY");
-            panelMode = config.getString("panel.mode", "buttons");
-            panelSelectPlaceholder = config.getString("panel.select-placeholder", "Select a ticket type");
+        panelTitle = config.getString("panel.title", "Support Tickets");
+        panelDescription = config.getString("panel.description",
+            "Create a ticket for help from staff.\n\n"
+                + "• Max %max_tickets% open tickets per user\n"
+                + "• Tickets close after %auto_close_hours% hours of inactivity\n"
+                + "• Be respectful to support staff");
+        panelColorHex = config.getString("panel.color", "");
+        panelFooter = config.getString("panel.footer", "XDiscordUltimate Tickets");
+        panelImage = config.getString("panel.image", "");
+        panelThumbnail = config.getString("panel.thumbnail", "");
+        panelButtonLabel = config.getString("panel.button-label", "Create Ticket");
+        panelButtonEmoji = config.getString("panel.button-emoji", "🎫");
+        panelButtonStyle = config.getString("panel.button-style", "PRIMARY");
+        panelMode = config.getString("panel.mode", "buttons");
+        panelSelectPlaceholder = config.getString("panel.select-placeholder", "Select a ticket type");
 
-            welcomeTitle = config.getString("welcome.title", "Ticket #%id% - %priority%");
-            welcomeDescription = config.getString("welcome.description",
-                "Welcome %user%!\n\n"
-                    + "**Type:** %type%\n"
-                    + "**Subject:** %subject%\n"
-                    + "**Minecraft:** %minecraft%\n"
-                    + "**Priority:** %priority%\n"
-                    + "%description%\n"
-                    + "A support team member will be with you shortly.\n"
-                    + "Please describe your issue in detail.");
-            welcomeColorHex = config.getString("welcome.color", "");
-            welcomeFooter = config.getString("welcome.footer", "XDiscordUltimate Tickets");
-            welcomeThumbnail = config.getString("welcome.thumbnail", "https://minotar.net/helm/%minecraft%/64.png");
-            welcomeShowInfoField = config.getBoolean("welcome.show-info-field", true);
+        welcomeTitle = config.getString("welcome.title", "Ticket #%id% - %priority%");
+        welcomeDescription = config.getString("welcome.description",
+            "Welcome %user%!\n\n"
+                + "**Type:** %type%\n"
+                + "**Subject:** %subject%\n"
+                + "**Minecraft:** %minecraft%\n"
+                + "**Priority:** %priority%\n"
+                + "%description%\n"
+                + "A support team member will be with you shortly.\n"
+                + "Please describe your issue in detail.");
+        welcomeColorHex = config.getString("welcome.color", "");
+        welcomeFooter = config.getString("welcome.footer", "XDiscordUltimate Tickets");
+        welcomeThumbnail = config.getString("welcome.thumbnail", "https://minotar.net/helm/%minecraft%/64.png");
+        welcomeShowInfoField = config.getBoolean("welcome.show-info-field", true);
 
-            closeButtonLabel = config.getString("buttons.close-label", "Close Ticket");
-            closeButtonEmoji = config.getString("buttons.close-emoji", "🔒");
-            claimButtonLabel = config.getString("buttons.claim-label", "Claim Ticket");
-            claimButtonEmoji = config.getString("buttons.claim-emoji", "✋");
+        closeButtonLabel = config.getString("buttons.close-label", "Close Ticket");
+        closeButtonEmoji = config.getString("buttons.close-emoji", "🔒");
+        claimButtonLabel = config.getString("buttons.claim-label", "Claim Ticket");
+        claimButtonEmoji = config.getString("buttons.claim-emoji", "✋");
 
-            creationCooldownSeconds = config.getInt("creation-cooldown-seconds", 60);
-            feedbackEnabled = config.getBoolean("feedback-enabled", true);
-            transcriptFormat = config.getString("transcript-format", "text");
-            maxOpenPerType.clear();
-            ConfigurationSection perType = config.getConfigurationSection("max-open-tickets-per-type");
-            if (perType != null) {
-                for (String id : perType.getKeys(false)) {
-                    maxOpenPerType.put(id.toLowerCase(), perType.getInt(id, 0));
-                }
+        confirmClose = config.getBoolean("close-confirmation", true);
+        inGameReplies = config.getBoolean("in-game-replies", true);
+        creationCooldownSeconds = config.getInt("creation-cooldown-seconds", 60);
+        feedbackEnabled = config.getBoolean("feedback-enabled", true);
+        transcriptFormat = config.getString("transcript-format", "text");
+        maxOpenPerType.clear();
+        ConfigurationSection perType = config.getConfigurationSection("max-open-tickets-per-type");
+        if (perType != null) {
+            for (String id : perType.getKeys(false)) {
+                maxOpenPerType.put(id.toLowerCase(), perType.getInt(id, 0));
             }
-
-            loadPriorityOverrides(config.getConfigurationSection("priorities"));
-            loadTicketTypes(config.getConfigurationSection("types"));
-            loadPanels(config);
-        } else {
-            warning("Config section not found, using defaults");
-            ticketCategoryName = "Support Tickets";
-            ticketChannelName = "ticket-logs";
-            transcriptChannelName = "ticket-logs";
-            supportRoleName = "Support";
-            maxOpenTickets = 3;
-            autoCloseInactive = true;
-            inactiveHours = 48;
-            autoCloseWarningEnabled = true;
-            autoCloseWarningMinutes = 60;
-            playerCanClose = true;
-            saveTranscript = true;
-            closeDeleteDelaySeconds = 10;
-            channelNameFormat = "ticket-%id%";
-            channelTopicFormat = "Support ticket for %user% | MC: %minecraft% | Priority: %priority% | Type: %type%";
-
-            panelTitle = "Support Tickets";
-            panelDescription = "Create a ticket for help from staff.";
-            panelColorHex = "";
-            panelFooter = "XDiscordUltimate Tickets";
-            panelImage = "";
-            panelThumbnail = "";
-            panelButtonLabel = "Create Ticket";
-            panelButtonEmoji = "🎫";
-            panelButtonStyle = "PRIMARY";
-
-            welcomeTitle = "Ticket #%id% - %priority%";
-            welcomeDescription = "Welcome %user%!\n\n**Subject:** %subject%\n**Minecraft:** %minecraft%";
-            welcomeColorHex = "";
-            welcomeFooter = "XDiscordUltimate Tickets";
-            welcomeThumbnail = "https://minotar.net/helm/%minecraft%/64.png";
-            welcomeShowInfoField = true;
-
-            closeButtonLabel = "Close Ticket";
-            closeButtonEmoji = "🔒";
-            claimButtonLabel = "Claim Ticket";
-            claimButtonEmoji = "✋";
-            creationCooldownSeconds = 60;
-            feedbackEnabled = true;
-            transcriptFormat = "text";
-            panelMode = "buttons";
-            panelSelectPlaceholder = "Select a ticket type";
-            maxOpenPerType.clear();
-            loadPriorityOverrides(null);
-            loadTicketTypes(null);
-            loadPanels(null);
         }
+
+        loadPriorityOverrides(config.getConfigurationSection("priorities"));
+        loadTicketTypes(config.getConfigurationSection("types"));
+        loadPanels(config);
 
         debug("Ticket category: " + ticketCategoryName + ", types: " + ticketTypes.keySet());
     }
@@ -1148,7 +914,7 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
     }
 
     private void loadPanels(ConfigurationSection ticketsRoot) {
-        panels.clear();
+        panels.panels.clear();
         ConfigurationSection section = ticketsRoot != null
             ? ticketsRoot.getConfigurationSection("panels") : null;
 
@@ -1162,7 +928,7 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
             panel.footer = panelFooter;
             panel.mode = panelMode;
             panel.selectPlaceholder = panelSelectPlaceholder;
-            panels.put("default", panel);
+            panels.panels.put("default", panel);
             return;
         }
 
@@ -1181,11 +947,11 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
             panel.footer = entry.getString("footer", panelFooter);
             panel.selectPlaceholder = entry.getString("select-placeholder", panelSelectPlaceholder);
             panel.typeIds.addAll(entry.getStringList("types"));
-            panels.put(safeId, panel);
+            panels.panels.put(safeId, panel);
         }
     }
 
-    private TicketType defaultTicketType() {
+    TicketType defaultTicketType() {
         return ticketTypes.values().iterator().next();
     }
 
@@ -1197,7 +963,7 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
         return defaultTicketType();
     }
 
-    private Color parseColor(String hex, Color fallback) {
+    Color parseColor(String hex, Color fallback) {
         return plugin.getEmbedUtils().parseColor(hex, fallback);
     }
 
@@ -1217,6 +983,34 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
     }
 
     public void createTicket(Player player, String subject, TicketPriority priority, TicketType type) {
+        createTicket(player, subject, priority, type, null);
+    }
+
+    /** Why this player cannot open a ticket of this type now, or null when they can. */
+    String whyNoTicket(Player player, TicketType type) {
+        String userId = plugin.getAdminUtils().getDiscordId(player);
+        if (userId == null) return null; // createTicket explains how to link
+        if (userTicketCount.getOrDefault(userId, 0) >= maxOpenTickets) {
+            return "You have reached the maximum number of open tickets (" + maxOpenTickets + ").";
+        }
+        String limitError = checkTicketLimits(userId, type.id);
+        return limitError == null ? null : formatLimitError(limitError);
+    }
+
+    public void openTicketGui(Player player) {
+        menu.open(player);
+    }
+
+    /** Answer a ticket from in-game. Without a ticket number the player's only ticket is used. */
+    public void replyFromGame(Player player, String ticketId, String message) {
+        replies.reply(player, ticketId, message);
+    }
+
+    public void listTickets(Player player) {
+        replies.list(player);
+    }
+
+    void createTicket(Player player, String subject, TicketPriority priority, TicketType type, List<String> answers) {
         plugin.getDatabaseManager().getDiscordId(player.getUniqueId())
             .thenAccept(userId -> {
                 if (userId == null) {
@@ -1251,7 +1045,7 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
                 }
 
                 // Create ticket in Discord. The player is told when the channel exists.
-                createDiscordTicket(userId, player.getName(), subject, priority, finalType);
+                createDiscordTicket(userId, player.getName(), subject, priority, finalType, answers);
             })
             .exceptionally(throwable -> {
                 SchedulerCompat.runTask(plugin, () ->
@@ -1261,219 +1055,7 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
             });
     }
     
-    private void createTicketPanel() {
-        Guild guild = plugin.getDiscordManager().getMainGuild();
-        if (guild == null) return;
-
-        for (PanelConfig panel : panels.values()) {
-            try {
-                postOrUpdatePanel(guild, panel);
-            } catch (Exception e) {
-                warning("Failed to set up the '" + panel.id + "' ticket panel: " + e.getMessage());
-            }
-        }
-    }
-
-    private void postOrUpdatePanel(Guild guild, PanelConfig panel) {
-        TextChannel panelChannel = resolvePanelChannel(guild, panel);
-        if (panelChannel == null) {
-            warning("Could not find or create the panel channel for '" + panel.id + "'");
-            return;
-        }
-
-        String storedChannel = panelChannelIds.getOrDefault(panel.id, "");
-        String storedMessage = panelMessageIds.getOrDefault(panel.id, "");
-        if ("default".equals(panel.id)) {
-            if (storedChannel.isEmpty()) storedChannel = panelChannelId;
-            if (storedMessage.isEmpty()) storedMessage = panelMessageId;
-        }
-
-        // Remove the panel from the old channel if it moved
-        if (!storedMessage.isEmpty() && !storedChannel.isEmpty()
-            && !storedChannel.equals(panelChannel.getId())) {
-            TextChannel oldChannel = guild.getTextChannelById(storedChannel);
-            if (oldChannel != null) {
-                oldChannel.deleteMessageById(storedMessage).queue(
-                    success -> debug("Removed old '" + panel.id + "' ticket panel"),
-                    failure -> {});
-            }
-            storedMessage = "";
-        }
-
-        final String panelMessage = storedMessage;
-        final TextChannel target = panelChannel;
-        if (!panelMessage.isEmpty()) {
-            // Update the existing panel
-            target.retrieveMessageById(panelMessage).queue(
-                message -> message.editMessageEmbeds(buildPanelEmbed(panel).build())
-                    .setActionRow(buildPanelActions(panel))
-                    .queue(
-                        success -> debug("Updated '" + panel.id + "' ticket panel in #" + target.getName()),
-                        failure -> {
-                            warning("Failed to update ticket panel: " + failure.getMessage());
-                            sendNewPanel(target, panel);
-                        }),
-                failure -> sendNewPanel(target, panel));
-        } else {
-            // Remove old panels before posting a fresh one
-            target.getHistory().retrievePast(20).queue(
-                messages -> {
-                    for (Message message : messages) {
-                        if (message.getAuthor().isBot() && hasCreateTicketComponent(message)) {
-                            message.delete().queue(success -> {}, failure -> {});
-                        }
-                    }
-                    sendNewPanel(target, panel);
-                },
-                failure -> sendNewPanel(target, panel));
-        }
-    }
-
-    private boolean hasCreateTicketComponent(Message message) {
-        try {
-            for (Button button : message.getButtons()) {
-                String id = button.getId();
-                if (id != null && id.startsWith("create_ticket")) {
-                    return true;
-                }
-            }
-            for (LayoutComponent component : message.getComponents()) {
-                if (!(component instanceof ActionRow)) continue;
-                for (ItemComponent item : ((ActionRow) component).getComponents()) {
-                    if (item instanceof SelectMenu
-                        && ((SelectMenu) item).getId().startsWith("create_ticket")) {
-                        return true;
-                    }
-                }
-            }
-        } catch (Exception ignored) {
-        }
-        return false;
-    }
-
-    private void sendNewPanel(TextChannel channel, PanelConfig panel) {
-        channel.sendMessageEmbeds(buildPanelEmbed(panel).build())
-            .setActionRow(buildPanelActions(panel))
-            .queue(
-                sent -> {
-                    panelChannelIds.put(panel.id, channel.getId());
-                    panelMessageIds.put(panel.id, sent.getId());
-                    if ("default".equals(panel.id)) {
-                        panelChannelId = channel.getId();
-                        panelMessageId = sent.getId();
-                    }
-                    saveData();
-                    debug("Posted '" + panel.id + "' ticket panel in #" + channel.getName());
-                },
-                failure -> warning("Failed to send ticket panel: " + failure.getMessage()));
-    }
-
-    private EmbedBuilder buildPanelEmbed(PanelConfig panel) {
-        Map<String, String> placeholders = new HashMap<>();
-        placeholders.put("%max_tickets%", String.valueOf(maxOpenTickets));
-        placeholders.put("%auto_close_hours%", String.valueOf(inactiveHours));
-        placeholders.put("%support_role%", supportRoleName);
-        placeholders.put("%category%", ticketCategoryName);
-        placeholders.put("%enabled%", String.valueOf(autoCloseInactive));
-
-        EmbedBuilder embed = new EmbedBuilder()
-            .setTitle(applyPlaceholders(panel.title, placeholders))
-            .setDescription(applyPlaceholders(panel.description, placeholders))
-            .setTimestamp(Instant.now());
-
-        String footer = applyPlaceholders(panel.footer, placeholders);
-        if (footer != null && !footer.isEmpty()) {
-            embed.setFooter(footer, null);
-        }
-
-        Color color = parseColor(panel.color, EmbedUtils.BRAND_PRIMARY);
-        embed.setColor(color);
-        try {
-            if (panel.image != null && !panel.image.isEmpty()) embed.setImage(panel.image);
-            if (panel.thumbnail != null && !panel.thumbnail.isEmpty()) embed.setThumbnail(panel.thumbnail);
-        } catch (IllegalArgumentException ignored) {
-        }
-        plugin.getEmbedUtils().applyStyle("ticket-panel", embed);
-        return embed;
-    }
-
-    private List<ItemComponent> buildPanelActions(PanelConfig panel) {
-        List<ItemComponent> row = new ArrayList<>();
-        if ("dropdown".equalsIgnoreCase(panel.mode)) {
-            row.add(buildPanelMenu(panel));
-        } else {
-            row.addAll(buildPanelButtons(panel));
-        }
-        return row;
-    }
-
-    private ItemComponent buildPanelMenu(PanelConfig panel) {
-        String placeholder = panel.selectPlaceholder != null && !panel.selectPlaceholder.isEmpty()
-            ? panel.selectPlaceholder : "Select a ticket type";
-        StringSelectMenu.Builder menu = StringSelectMenu
-            .create("create_ticket_menu:" + panel.id)
-            .setPlaceholder(placeholder)
-            .setRequiredRange(1, 1);
-
-        int added = 0;
-        for (TicketType type : resolvePanelTypes(panel)) {
-            if (added >= 25) break;
-            SelectOption option = SelectOption.of(type.id, type.label);
-            if (type.optionDescription != null && !type.optionDescription.isEmpty()) {
-                option = option.withDescription(type.optionDescription);
-            }
-            if (type.emoji != null && !type.emoji.isEmpty()) {
-                try {
-                    option = option.withEmoji(Emoji.fromUnicode(type.emoji));
-                } catch (Exception ignored) {
-                }
-            }
-            menu.addOptions(option);
-            added++;
-        }
-        if (added == 0) {
-            TicketType fallback = defaultTicketType();
-            menu.addOptions(SelectOption.of(fallback.id, fallback.label));
-        }
-        return menu.build();
-    }
-
-    private List<Button> buildPanelButtons(PanelConfig panel) {
-        List<Button> buttons = new ArrayList<>();
-        for (TicketType type : resolvePanelTypes(panel)) {
-            if (buttons.size() >= 5) break;
-            Button button = createButton(type.style, "create_ticket:" + type.id, type.label);
-            if (button == null) button = Button.primary("create_ticket:" + type.id, type.label);
-            if (type.emoji != null && !type.emoji.isEmpty()) {
-                try {
-                    button = button.withEmoji(Emoji.fromUnicode(type.emoji));
-                } catch (Exception ignored) {
-                }
-            }
-            buttons.add(button);
-        }
-        if (buttons.isEmpty()) {
-            buttons.add(Button.primary("create_ticket", panelButtonLabel));
-        }
-        return buttons;
-    }
-
-    private List<TicketType> resolvePanelTypes(PanelConfig panel) {
-        List<TicketType> result = new ArrayList<>();
-        if (panel.typeIds.isEmpty()) {
-            result.addAll(ticketTypes.values());
-            return result;
-        }
-        for (String typeId : panel.typeIds) {
-            TicketType type = ticketTypes.get(typeId.toLowerCase().replaceAll("[^a-z0-9_-]", "_"));
-            if (type != null) {
-                result.add(type);
-            }
-        }
-        return result;
-    }
-
-    private Button createButton(String style, String customId, String label) {
+    Button createButton(String style, String customId, String label) {
         if (style == null) return null;
         switch (style.toUpperCase()) {
             case "PRIMARY":
@@ -1494,38 +1076,7 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
         }
     }
 
-    private TextChannel resolvePanelChannel(Guild guild, PanelConfig panel) {
-        if (panel.channelSpec != null && !panel.channelSpec.isEmpty()) {
-            TextChannel channel = resolveTextChannel(guild, panel.channelSpec);
-            if (channel != null) return channel;
-        }
-        return resolvePanelChannel(guild);
-    }
-
-    private TextChannel resolvePanelChannel(Guild guild) {
-        // 1) Global tickets channel from discord.channels.tickets (ID or name)
-        String configured = plugin.getConfig().getString("discord.channels.tickets", "");
-        TextChannel channel = resolveTextChannel(guild, configured);
-        if (channel != null) return channel;
-
-        // 2) ticket-panel-channel (ID or name)
-        channel = resolveTextChannel(guild, ticketChannelName);
-        if (channel != null) return channel;
-
-        // 3) Create it in the ticket category
-        try {
-            Category category = getOrCreateCategory(guild, ticketCategoryName);
-            return guild.createTextChannel(ticketChannelName)
-                .setParent(category)
-                .setTopic("Create a support ticket")
-                .complete();
-        } catch (Exception e) {
-            warning("Failed to create ticket panel channel: " + e.getMessage());
-            return null;
-        }
-    }
-
-    private TextChannel resolveTextChannel(Guild guild, String idOrName) {
+    TextChannel resolveTextChannel(Guild guild, String idOrName) {
         if (idOrName == null || idOrName.trim().isEmpty()) return null;
         String value = idOrName.trim();
         if (value.matches("\\d+")) {
@@ -1555,7 +1106,7 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
         });
         Guild guild = plugin.getDiscordManager() != null ? plugin.getDiscordManager().getMainGuild() : null;
         if (guild == null) return;
-        TextChannel panel = resolvePanelChannel(guild);
+        TextChannel panel = panels.resolvePanelChannel(guild);
         if (panel == null) return;
         panel.sendMessage("<@" + userId + "> Your ticket could not be created: " + reason).queue();
     }
@@ -1708,8 +1259,7 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
 
         // Send welcome message
         EmbedBuilder welcomeEmbed = buildWelcomeEmbed(ticket);
-        ticket.welcomeButtons.add(buildActionButton("DANGER", "close_ticket", closeButtonLabel, closeButtonEmoji));
-        ticket.welcomeButtons.add(buildActionButton("SECONDARY", "claim_ticket", claimButtonLabel, claimButtonEmoji));
+        setActionButtons(ticket);
 
         ticketChannel.sendMessageEmbeds(welcomeEmbed.build())
             .setActionRow(new ArrayList<>(ticket.welcomeButtons))
@@ -1758,73 +1308,6 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
             });
     }
 
-    public void openTicketGui(Player player) {
-        List<TicketType> types = new ArrayList<>(ticketTypes.values());
-        int limit = Math.min(types.size(), 5);
-
-        org.bukkit.inventory.Inventory inventory = Bukkit.createInventory(null, 27,
-            org.bukkit.ChatColor.translateAlternateColorCodes('&', "&8Create a ticket"));
-        int[] slots = {10, 11, 12, 13, 14};
-
-        for (int i = 0; i < limit; i++) {
-            TicketType type = types.get(i);
-            org.bukkit.Material material = org.bukkit.Material.matchMaterial(type.guiMaterial);
-            if (material == null || !material.isItem()) {
-                material = org.bukkit.Material.PAPER;
-            }
-            org.bukkit.inventory.ItemStack item = new org.bukkit.inventory.ItemStack(material);
-            org.bukkit.inventory.meta.ItemMeta meta = item.getItemMeta();
-            if (meta != null) {
-                meta.setDisplayName(org.bukkit.ChatColor.translateAlternateColorCodes('&', "&f" + type.emoji + " " + type.label));
-                meta.setLore(Collections.singletonList(
-                    org.bukkit.ChatColor.translateAlternateColorCodes('&', "&7Click to create this ticket")));
-                item.setItemMeta(meta);
-            }
-            inventory.setItem(slots[i], item);
-        }
-
-        // Opening it closes any other inventory first, so register the menu afterwards
-        player.openInventory(inventory);
-        openGuis.put(player.getUniqueId(), types.subList(0, limit));
-    }
-
-    @org.bukkit.event.EventHandler
-    public void onGuiClick(org.bukkit.event.inventory.InventoryClickEvent event) {
-        if (!(event.getWhoClicked() instanceof Player)) return;
-        Player player = (Player) event.getWhoClicked();
-        List<TicketType> types = openGuis.get(player.getUniqueId());
-        if (types == null) return;
-        // Cancel everything while the menu is open: shift-clicks move items out of the player's own inventory
-        event.setCancelled(true);
-
-        int[] slots = {10, 11, 12, 13, 14};
-        int index = -1;
-        for (int i = 0; i < slots.length; i++) {
-            if (slots[i] == event.getRawSlot()) {
-                index = i;
-                break;
-            }
-        }
-        if (index < 0 || index >= types.size()) return;
-
-        TicketType type = types.get(index);
-        openGuis.remove(player.getUniqueId());
-        player.closeInventory();
-        createTicket(player, type.subject, TicketPriority.MEDIUM, type);
-    }
-
-    @org.bukkit.event.EventHandler
-    public void onGuiDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
-        if (openGuis.containsKey(event.getWhoClicked().getUniqueId())) {
-            event.setCancelled(true);
-        }
-    }
-
-    @org.bukkit.event.EventHandler
-    public void onGuiClose(org.bukkit.event.inventory.InventoryCloseEvent event) {
-        openGuis.remove(event.getPlayer().getUniqueId());
-    }
-
     private Button buildActionButton(String style, String customId, String label, String emoji) {
         Button button = createButton(style, customId, label);
         if (button == null) button = Button.secondary(customId, label);
@@ -1856,8 +1339,18 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
                 handleCreateTicket(event, typeId, null);
             } else if (buttonId.equals("close_ticket")) {
                 handleCloseTicket(event);
+            } else if (buttonId.equals("close_ticket_confirm")) {
+                resolveTicketChannel(event.getChannel().getId(), ticketId -> confirmedClose(event, ticketId, null), () -> { });
+            } else if (buttonId.equals("close_ticket_reason")) {
+                event.replyModal(Modal.create("close_ticket_reason", "Close ticket")
+                    .addActionRow(TextInput.create("reason", "Reason", TextInputStyle.PARAGRAPH).setMaxLength(500).build())
+                    .build()).queue();
             } else if (buttonId.equals("claim_ticket")) {
                 handleClaimTicket(event);
+            } else if (buttonId.equals("unclaim_ticket")) {
+                unclaim(event);
+            } else if (buttonId.equals("reopen_ticket")) {
+                reopen(event, event.getChannel().getId());
             }
         }
         
@@ -1872,6 +1365,11 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
         @Override
         public void onModalInteraction(ModalInteractionEvent event) {
             String modalId = event.getModalId();
+            if (modalId.equals("close_ticket_reason") && event.getMember() != null) {
+                String reason = event.getValue("reason").getAsString().trim();
+                resolveTicketChannel(event.getChannel().getId(), ticketId -> confirmedClose(event, ticketId, reason), () -> { });
+                return;
+            }
             if (!modalId.startsWith("ticket_questions")) return;
             if (event.getMember() == null) return;
             handleModalAnswers(event);
@@ -1887,10 +1385,14 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
             if (ticketId != null) {
                 Ticket ticket = activeTickets.get(ticketId);
                 if (ticket != null) {
-                    ticket.lastActivity = System.currentTimeMillis();
-                    
-                    // Log message to transcript
+                    activity(ticket);
                     ticket.addMessage(event.getAuthor().getName(), event.getMessage().getContentRaw());
+                    if (event.getAuthor().getId().equals(ticket.userId)) return;
+                    if (ticket.firstResponseAt == 0) ticket.firstResponseAt = System.currentTimeMillis();
+                    if (inGameReplies && ticket.userId != null) {
+                        String author = event.getMember() != null ? event.getMember().getEffectiveName() : event.getAuthor().getName();
+                        replies.fromDiscord(ticket, event.getMessage(), author);
+                    }
                 }
             }
         }
@@ -2043,9 +1545,27 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
             return;
         }
 
-        event.replyEmbeds(EmbedUtils.infoEmbed("Closing Ticket",
-                "This ticket will be closed shortly.").build()).queue();
-        closeTicket(ticketId, member.getEffectiveName());
+        if (confirmClose) {
+            event.replyEmbeds(EmbedUtils.warningEmbed("Close this ticket?",
+                    closeDeleteDelaySeconds > 0 ? "The channel is deleted after closing." : "It can be reopened later.").build())
+                .addActionRow(Button.danger("close_ticket_confirm", "Close"),
+                    Button.secondary("close_ticket_reason", "Close with reason"))
+                .setEphemeral(true).queue();
+            return;
+        }
+        confirmedClose(event, ticketId, null);
+    }
+
+    private void confirmedClose(net.dv8tion.jda.api.interactions.callbacks.IReplyCallback event, String ticketId, String reason) {
+        Ticket ticket = activeTickets.get(ticketId);
+        if (ticket == null || event.getMember() == null || !canMemberClose(event.getMember(), ticket)) {
+            event.replyEmbeds(EmbedUtils.errorEmbed("Not Closed", "This ticket is already closed, or you may not close it.").build())
+                .setEphemeral(true).queue();
+            return;
+        }
+        event.replyEmbeds(EmbedUtils.infoEmbed("Closing Ticket", "This ticket will be closed shortly.").build())
+            .setEphemeral(true).queue();
+        closeTicket(ticketId, event.getMember(), reason);
     }
 
     private void handleClaimTicket(ButtonInteractionEvent event) {
@@ -2085,6 +1605,7 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
                 "You have claimed this ticket.").build()).queue();
 
         // Update channel topic and welcome embed to include the claim
+        setActionButtons(ticket);
         updateChannelTopic(ticket);
         refreshWelcomeMessage(ticket);
 
@@ -2092,11 +1613,11 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
         saveActiveTickets();
     }
     
-    private void closeTicket(String ticketId, String closedBy) {
-        closeTicket(ticketId, closedBy, null);
+    private void closeTicket(String ticketId, Member closer, String reason) {
+        closeTicket(ticketId, closer.getEffectiveName(), closer, reason);
     }
 
-    private void closeTicket(String ticketId, String closedBy, String reason) {
+    private void closeTicket(String ticketId, String closedBy, Member closer, String reason) {
         Ticket ticket = activeTickets.remove(ticketId);
         if (ticket == null) return;
         ticket.closeReason = reason;
@@ -2106,77 +1627,213 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
         if (ticket.userId != null) {
             userTicketCount.merge(ticket.userId, -1, Integer::sum);
         }
-        saveActiveTickets();
 
-        // Close ticket in database
         if (ticket.dbId > 0) {
-            plugin.getDatabaseManager().closeTicket(ticket.dbId);
+            // Whoever claimed the ticket handled it, otherwise the staff member who closed it
+            boolean staffClosed = closer != null && !closer.getId().equals(ticket.userId);
+            String handler = ticket.claimedById != null ? ticket.claimedById : staffClosed ? closer.getId() : null;
+            int firstResponse = ticket.firstResponseAt == 0 ? -1 : (int) ((ticket.firstResponseAt - ticket.createdAt) / 1000);
+            plugin.getDatabaseManager().closeTicket(ticket.dbId, handler, firstResponse);
         }
 
         Guild guild = plugin.getDiscordManager().getMainGuild();
         TextChannel channel = guild != null ? guild.getTextChannelById(ticket.channelId) : null;
-
-        if (saveTranscript) {
-            // Generate transcript and archive it
-            String transcript = ticket.generateTranscript();
-            String archive = "html".equalsIgnoreCase(transcriptFormat)
-                ? ticket.generateHtmlTranscript() : transcript;
-
-            // Send transcript as a file attachment to the transcript channel
-            sendTranscriptAttachment(ticket, archive, closedBy);
-
-            // Also save the transcript to disk
-            saveTranscript(ticket, archive);
-        }
-
         if (channel != null) {
-            // Send closing message
-            EmbedBuilder closeEmbed = new EmbedBuilder()
-                .setColor(EmbedUtils.BRAND_SECONDARY)
-                .setTitle("Ticket Closed")
-                .setDescription("This ticket has been closed by **" + closedBy + "**."
-                    + (reason != null && !reason.isEmpty() ? "\n**Reason:** " + reason : ""))
-                .addField("Ticket ID", ticket.id, true)
-                .addField("Priority", ticket.priority != null ? ticket.priority.label : "MEDIUM", true)
-                .addField("Duration", formatDuration(System.currentTimeMillis() - ticket.createdAt), true)
-                .addField("Claimed By", ticket.claimedBy != null ? ticket.claimedBy : "Nobody", true)
-                .setFooter("XDiscordUltimate Tickets", null)
-                .setTimestamp(Instant.now());
-            plugin.getEmbedUtils().applyStyle("ticket-closed", closeEmbed);
+            ticket.deleteAt = closeDeleteDelaySeconds > 0 ? System.currentTimeMillis() + closeDeleteDelaySeconds * 1000L : 0;
+            closedTickets.put(ticketId, ticket);
+        }
+        saveActiveTickets();
 
-            channel.sendMessageEmbeds(closeEmbed.build()).queue();
-
-            // Delete the channel after the configured delay
-            if (closeDeleteDelaySeconds > 0) {
-                channel.delete().queueAfter(closeDeleteDelaySeconds, TimeUnit.SECONDS);
-            }
+        // Read the messages before the channel is deleted
+        java.util.concurrent.CompletableFuture<?> archived = !saveTranscript
+            ? java.util.concurrent.CompletableFuture.completedFuture(null)
+            : transcripts.collect(ticket, channel).thenAccept(messages -> transcripts.archive(ticket, messages, closedBy));
+        if (channel != null) {
+            archived.whenComplete((done, failure) -> {
+                if (failure != null) warning("Could not archive ticket #" + ticket.id + ": " + failure.getMessage());
+                announceClosed(ticket, channel, closedBy, reason);
+            });
         }
 
         if (feedbackEnabled && ticket.userId != null) {
             sendFeedbackPrompt(ticket, reason);
         }
-
-        // Notify player in-game if online
-        plugin.getDatabaseManager().getMinecraftUuid(ticket.userId)
-            .thenAccept(uuid -> {
-                if (uuid != null) {
-                    Player player = Bukkit.getPlayer(uuid);
-                    if (player != null && player.isOnline()) {
-                        Map<String, String> placeholders = new HashMap<>();
-                        placeholders.put("%id%", ticket.id);
-                        placeholders.put("%by%", closedBy);
-                        placeholders.put("%handled_by%", ticket.claimedBy != null ? ticket.claimedBy : "Nobody");
-                        SchedulerCompat.runTask(plugin, () -> {
-                            plugin.getMessageManager().sendMessage(player, "tickets.closed", placeholders);
-                            if (ticket.claimedBy != null) {
-                                plugin.getMessageManager().sendMessage(player, "tickets.handled-by", placeholders);
-                            }
-                        });
-                    }
-                }
-            });
-
+        tellCreatorInGame(ticket, closedBy);
         logTicketAction(ticketId, "closed", closedBy);
+    }
+
+    private void announceClosed(Ticket ticket, TextChannel channel, String closedBy, String reason) {
+        // Reopened while the transcript was being made
+        if (!closedTickets.containsKey(ticket.id)) return;
+        EmbedBuilder closeEmbed = new EmbedBuilder()
+            .setColor(EmbedUtils.BRAND_SECONDARY)
+            .setTitle("Ticket Closed")
+            .setDescription("This ticket has been closed by **" + closedBy + "**."
+                + (reason != null && !reason.isEmpty() ? "\n**Reason:** " + reason : "")
+                + (ticket.deleteAt > 0 ? "\nThis channel is deleted <t:" + (System.currentTimeMillis() / 1000 + closeDeleteDelaySeconds) + ":R>." : ""))
+            .addField("Ticket ID", ticket.id, true)
+            .addField("Priority", ticket.priority != null ? ticket.priority.label : "MEDIUM", true)
+            .addField("Duration", formatDuration(System.currentTimeMillis() - ticket.createdAt), true)
+            .addField("Claimed By", ticket.claimedBy != null ? ticket.claimedBy : "Nobody", true)
+            .setFooter("XDiscordUltimate Tickets", null)
+            .setTimestamp(Instant.now());
+        plugin.getEmbedUtils().applyStyle("ticket-closed", closeEmbed);
+        channel.sendMessageEmbeds(closeEmbed.build())
+            .setActionRow(Button.success("reopen_ticket", "Reopen"))
+            .queue(null, error -> warning("Could not post in ticket #" + ticket.id + ": " + error.getMessage()));
+
+        if (ticket.deleteAt > 0) {
+            deleteLater(ticket, channel, closeDeleteDelaySeconds);
+        } else {
+            setCreatorAccess(ticket, channel, false);
+        }
+    }
+
+    private void deleteLater(Ticket ticket, TextChannel channel, long seconds) {
+        // Reopened while the transcript was being made
+        if (!closedTickets.containsKey(ticket.id)) return;
+        pendingDeletions.put(ticket.id, channel.delete().queueAfter(seconds, TimeUnit.SECONDS, deleted -> {
+            pendingDeletions.remove(ticket.id);
+            closedTickets.remove(ticket.id);
+            changed();
+        }, error -> {
+            pendingDeletions.remove(ticket.id);
+            warning("Could not delete the channel of ticket #" + ticket.id + ": " + error.getMessage());
+        }));
+    }
+
+    /** In a closed ticket the creator can still read, but not write. */
+    private void setCreatorAccess(Ticket ticket, TextChannel channel, boolean write) {
+        Member creator = ticket.userId == null ? null : channel.getGuild().getMemberById(ticket.userId);
+        if (creator == null) return;
+        channel.upsertPermissionOverride(creator)
+            .setAllowed(write ? EnumSet.of(Permission.VIEW_CHANNEL, Permission.MESSAGE_SEND) : EnumSet.of(Permission.VIEW_CHANNEL))
+            .setDenied(write ? EnumSet.noneOf(Permission.class) : EnumSet.of(Permission.MESSAGE_SEND))
+            .queue(null, error -> warning("Could not change access to ticket #" + ticket.id + ": " + error.getMessage()));
+    }
+
+    private void reopen(net.dv8tion.jda.api.interactions.callbacks.IReplyCallback event, String channelId) {
+        Ticket ticket = closedTickets.values().stream()
+            .filter(closed -> channelId.equals(closed.channelId)).findFirst().orElse(null);
+        if (ticket == null) {
+            event.replyEmbeds(EmbedUtils.errorEmbed("Nothing to Reopen", "There is no closed ticket in this channel.").build())
+                .setEphemeral(true).queue();
+            return;
+        }
+        if (event.getMember() == null || !canMemberClose(event.getMember(), ticket)) {
+            event.replyEmbeds(EmbedUtils.errorEmbed("Permission Denied",
+                "Only the ticket creator or support staff may reopen this ticket.").build()).setEphemeral(true).queue();
+            return;
+        }
+        // Two people can press the button at the same time
+        if (!closedTickets.remove(ticket.id, ticket)) return;
+        java.util.concurrent.ScheduledFuture<?> deletion = pendingDeletions.remove(ticket.id);
+        if (deletion != null) deletion.cancel(false);
+
+        ticket.deleteAt = 0;
+        ticket.closeReason = null;
+        ticket.autoCloseWarningSent = false;
+        ticket.lastActivity = System.currentTimeMillis();
+        activeTickets.put(ticket.id, ticket);
+        channelToTicket.put(ticket.channelId, ticket.id);
+        if (ticket.userId != null) userTicketCount.merge(ticket.userId, 1, Integer::sum);
+        if (ticket.dbId > 0) plugin.getDatabaseManager().reopenTicket(ticket.dbId);
+        saveActiveTickets();
+
+        TextChannel channel = event.getGuild().getTextChannelById(ticket.channelId);
+        if (channel != null) setCreatorAccess(ticket, channel, true);
+        event.replyEmbeds(EmbedUtils.successEmbed("Ticket Reopened",
+            event.getMember().getAsMention() + " reopened this ticket.").build()).queue();
+        logTicketAction(ticket.id, "reopened", event.getMember().getEffectiveName());
+    }
+
+    private void unclaim(net.dv8tion.jda.api.interactions.callbacks.IReplyCallback event) {
+        resolveTicketChannel(((net.dv8tion.jda.api.interactions.Interaction) event).getMessageChannel().getId(), ticketId -> {
+            Ticket ticket = activeTickets.get(ticketId);
+            Member member = event.getMember();
+            if (ticket == null || member == null) return;
+            if (ticket.claimedBy == null) {
+                event.replyEmbeds(EmbedUtils.warningEmbed("Not Claimed", "Nobody has claimed this ticket.").build())
+                    .setEphemeral(true).queue();
+                return;
+            }
+            if (!member.getId().equals(ticket.claimedById) && !member.hasPermission(Permission.MANAGE_CHANNEL)) {
+                event.replyEmbeds(EmbedUtils.errorEmbed("Permission Denied",
+                    "Only " + ticket.claimedBy + " can hand this ticket back.").build()).setEphemeral(true).queue();
+                return;
+            }
+            ticket.claimedBy = null;
+            ticket.claimedById = null;
+            setActionButtons(ticket);
+            updateChannelTopic(ticket);
+            refreshWelcomeMessage(ticket);
+            saveActiveTickets();
+            event.replyEmbeds(EmbedUtils.infoEmbed("Ticket Released",
+                "This ticket can be claimed by someone else now.").build()).queue();
+            logTicketAction(ticketId, "released", member.getEffectiveName());
+        }, () -> event.replyEmbeds(EmbedUtils.errorEmbed("Not a Ticket Channel",
+            "This only works inside an open ticket.").build()).setEphemeral(true).queue());
+    }
+
+    /** Close and claim (or release) buttons, followed by the ones staff added. */
+    private void setActionButtons(Ticket ticket) {
+        ticket.welcomeButtons.removeIf(button -> button.getId() != null
+            && (button.getId().equals("close_ticket") || button.getId().endsWith("claim_ticket")));
+        ticket.welcomeButtons.add(0, buildActionButton("DANGER", "close_ticket", closeButtonLabel, closeButtonEmoji));
+        ticket.welcomeButtons.add(1, ticket.claimedBy == null
+            ? buildActionButton("SECONDARY", "claim_ticket", claimButtonLabel, claimButtonEmoji)
+            : buildActionButton("SECONDARY", "unclaim_ticket", "Release Ticket", claimButtonEmoji));
+    }
+
+    private void showStaffStats(SlashCommandInteractionEvent event, Member member) {
+        if (!member.hasPermission(Permission.MANAGE_CHANNEL) && !memberHasRole(member, supportRoleName)) {
+            event.replyEmbeds(EmbedUtils.errorEmbed("Permission Denied", "Only support staff can see this.").build())
+                .setEphemeral(true).queue();
+            return;
+        }
+        int days = event.getOption("days") == null ? 0 : (int) Math.max(1, Math.min(3650, event.getOption("days").getAsLong()));
+        event.deferReply(true).queue();
+        plugin.getDatabaseManager().getTicketStaffStats(days).whenComplete((rows, failure) -> {
+            if (failure != null) {
+                warning("Could not read the ticket stats: " + failure.getMessage());
+                event.getHook().editOriginal("The stats could not be read. Please try again later.").queue();
+                return;
+            }
+            StringBuilder text = new StringBuilder();
+            for (DatabaseManager.TicketStaffStats row : rows) {
+                text.append("<@").append(row.discordId).append("> - **").append(row.tickets).append("** tickets");
+                if (row.rating > 0) text.append(String.format(java.util.Locale.ROOT, ", rated %.1f/5", row.rating));
+                if (row.firstResponseSeconds >= 0) text.append(", first reply after ").append(shortDuration((long) row.firstResponseSeconds));
+                text.append('\n');
+            }
+            event.getHook().editOriginalEmbeds(EmbedUtils.infoEmbed(
+                days == 0 ? "Ticket Staff" : "Ticket Staff - last " + days + " day(s)",
+                text.length() == 0 ? "No closed tickets yet." : text.toString()).build()).queue();
+        });
+    }
+
+    static String shortDuration(long seconds) {
+        if (seconds < 60) return seconds + "s";
+        if (seconds < 3600) return seconds / 60 + "m";
+        if (seconds < 86400) return seconds / 3600 + "h " + seconds % 3600 / 60 + "m";
+        return seconds / 86400 + "d " + seconds % 86400 / 3600 + "h";
+    }
+
+    private void tellCreatorInGame(Ticket ticket, String closedBy) {
+        java.util.UUID uuid = ticket.userId == null ? null : plugin.getAdminUtils().getMinecraftUUID(ticket.userId);
+        if (uuid == null) return;
+        SchedulerCompat.runTask(plugin, () -> {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player == null) return;
+            Map<String, String> placeholders = new HashMap<>();
+            placeholders.put("%id%", ticket.id);
+            placeholders.put("%by%", closedBy);
+            placeholders.put("%handled_by%", ticket.claimedBy != null ? ticket.claimedBy : "Nobody");
+            plugin.getMessageManager().sendMessage(player, "tickets.closed", placeholders);
+            if (ticket.claimedBy != null) {
+                plugin.getMessageManager().sendMessage(player, "tickets.handled-by", placeholders);
+            }
+        });
     }
 
     private void sendFeedbackPrompt(Ticket ticket, String reason) {
@@ -2221,69 +1878,15 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
         data.set(base + "stars", stars);
         data.set(base + "closed-at", System.currentTimeMillis());
         saveData();
+        try {
+            plugin.getDatabaseManager().rateTicket(Integer.parseInt(ticketId), stars);
+        } catch (NumberFormatException ignored) {
+        }
 
         event.replyEmbeds(EmbedUtils.successEmbed("Thanks!",
                 "You rated ticket #" + ticketId + " " + stars + "/5.").build())
             .setEphemeral(true).queue();
         info("Ticket #" + ticketId + " rated " + stars + "/5 by " + event.getUser().getName());
-    }
-
-    /**
-     * Send the transcript as a .txt file attachment to the configured transcript channel.
-     */
-    private void sendTranscriptAttachment(Ticket ticket, String transcript, String closedBy) {
-        if (plugin.getDiscordManager() == null
-            || !plugin.getDiscordManager().isReady()
-            || plugin.getDiscordManager().getMainGuild() == null) {
-            return;
-        }
-
-        Guild guild = plugin.getDiscordManager().getMainGuild();
-        String targetTranscript = ticket.type != null && ticket.type.transcriptChannel != null
-            && !ticket.type.transcriptChannel.isEmpty()
-            ? ticket.type.transcriptChannel : transcriptChannelName;
-        TextChannel transcriptChannel = resolveTextChannel(guild, targetTranscript);
-
-        if (transcriptChannel == null) {
-            debug("Transcript channel '" + transcriptChannelName + "' not found - skipping attachment upload");
-            return;
-        }
-
-        // Write transcript to a temporary file for upload
-        File tempFile = null;
-        try {
-            File transcriptsDir = new File(plugin.getDataFolder(), "transcripts");
-            if (!transcriptsDir.exists() && !transcriptsDir.mkdirs()) {
-                warning("Failed to create transcripts directory for upload");
-                return;
-            }
-            String extension = "html".equalsIgnoreCase(transcriptFormat) ? ".html" : ".txt";
-            String fileName = "ticket_" + ticket.id + "_" + System.currentTimeMillis() + extension;
-            tempFile = new File(transcriptsDir, fileName);
-            try (FileWriter writer = new FileWriter(tempFile)) {
-                writer.write(transcript);
-            }
-
-            EmbedBuilder summary = new EmbedBuilder()
-                .setColor(EmbedUtils.BRAND_PRIMARY)
-                .setTitle("Ticket #" + ticket.id + " Transcript")
-                .setDescription("Closed by: **" + closedBy + "**")
-                .addField("Subject", ticket.subject, false)
-                .addField("Minecraft", ticket.minecraftName, true)
-                .addField("Priority", ticket.priority != null ? ticket.priority.label : "MEDIUM", true)
-                .addField("Claimed By", ticket.claimedBy != null ? ticket.claimedBy : "Nobody", true)
-                .setFooter("XDiscordUltimate Tickets", null)
-                .setTimestamp(Instant.now());
-
-            transcriptChannel.sendMessageEmbeds(summary.build())
-                .addFiles(net.dv8tion.jda.api.utils.FileUpload.fromData(tempFile))
-                .queue(
-                    success -> info("Uploaded transcript attachment for ticket #" + ticket.id),
-                    error -> warning("Failed to upload transcript for ticket #" + ticket.id + ": " + error.getMessage())
-                );
-        } catch (Exception e) {
-            warning("Failed to send transcript attachment for ticket #" + ticket.id + ": " + e.getMessage());
-        }
     }
 
     private void startAutoCloseTask() {
@@ -2302,7 +1905,7 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
                 if (inactiveFor > inactiveMillis) {
                     final String tid = ticket.id;
                     SchedulerCompat.runTask(plugin, () ->
-                        closeTicket(tid, "System (Inactivity)", "Inactivity"));
+                        closeTicket(tid, "System (Inactivity)", null, "Inactivity"));
                 } else if (autoCloseWarningEnabled
                     && !ticket.autoCloseWarningSent
                     && inactiveFor > (inactiveMillis - warningMillis)) {
@@ -2334,18 +1937,30 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
         info("Sent auto-close warning for ticket #" + ticket.id);
     }
     
-    private Category getOrCreateCategory(Guild guild, String name) {
+    String supportRoleLabel() {
+        Guild guild = isDiscordReady() ? plugin.getDiscordManager().getMainGuild() : null;
+        Role role = guild != null ? resolveRole(guild, supportRoleName) : null;
+        return role != null ? role.getName() : supportRoleName;
+    }
+
+    String ticketCategoryLabel() {
+        Guild guild = isDiscordReady() ? plugin.getDiscordManager().getMainGuild() : null;
+        Category category = guild != null && ticketCategoryName.matches("\\d+") ? guild.getCategoryById(ticketCategoryName) : null;
+        return category != null ? category.getName() : ticketCategoryName;
+    }
+
+    Category getOrCreateCategory(Guild guild, String name) {
         String categoryName = name == null || name.isEmpty() ? ticketCategoryName : name;
+        if (categoryName.matches("\\d+")) {
+            Category byId = guild.getCategoryById(categoryName);
+            if (byId != null) return byId;
+        }
         return guild.getCategoriesByName(categoryName, true).stream()
             .findFirst()
             .orElseGet(() -> guild.createCategory(categoryName).complete());
     }
 
-    private String generateTicketId() {
-        return String.format("%04d", new Random().nextInt(10000));
-    }
-
-    private String applyPlaceholders(String template, Map<String, String> placeholders) {
+    String applyPlaceholders(String template, Map<String, String> placeholders) {
         if (template == null) return "";
         String result = template;
         for (Map.Entry<String, String> entry : placeholders.entrySet()) {
@@ -2354,44 +1969,8 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
         return result;
     }
     
-    private void logTicketAction(String ticketId, String action, String user) {
+    void logTicketAction(String ticketId, String action, String user) {
         info("Ticket #" + ticketId + " " + action + " by " + user);
-    }
-    
-    private void saveTranscript(Ticket ticket, String transcript) {
-        try {
-            // Create transcripts directory if it doesn't exist
-            File transcriptsDir = new File(plugin.getDataFolder(), "transcripts");
-            if (!transcriptsDir.exists()) {
-                transcriptsDir.mkdirs();
-            }
-            
-            // Save transcript to file
-            String extension = "html".equalsIgnoreCase(transcriptFormat) ? ".html" : ".txt";
-            String fileName = "ticket_" + ticket.id + "_" + System.currentTimeMillis() + extension;
-            File transcriptFile = new File(transcriptsDir, fileName);
-            
-            try (java.io.FileWriter writer = new java.io.FileWriter(transcriptFile)) {
-                writer.write(transcript);
-            }
-            
-            debug("Saved transcript for ticket #" + ticket.id + " to " + fileName);
-            
-            // Also save messages to database
-            if (ticket.dbId > 0) {
-                for (TicketMessage msg : ticket.messages) {
-                    plugin.getDatabaseManager().addTicketMessage(
-                        ticket.dbId,
-                        null, // We don't have UUID for Discord messages
-                        "DISCORD",
-                        msg.author + ": " + msg.content
-                    );
-                }
-            }
-            
-        } catch (Exception e) {
-            error("Failed to save transcript for ticket #" + ticket.id, e);
-        }
     }
     
     private void loadData() {
@@ -2407,20 +1986,10 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
             }
         }
         data = YamlConfiguration.loadConfiguration(dataFile);
-        panelChannelId = data.getString("panel.channel-id", "");
-        panelMessageId = data.getString("panel.message-id", "");
-        panelChannelIds.clear();
-        panelMessageIds.clear();
-        ConfigurationSection panelSection = data.getConfigurationSection("panels");
-        if (panelSection != null) {
-            for (String id : panelSection.getKeys(false)) {
-                panelChannelIds.put(id, panelSection.getString(id + ".channel-id", ""));
-                panelMessageIds.put(id, panelSection.getString(id + ".message-id", ""));
-            }
-        }
+        panels.load(data);
     }
 
-    private void saveData() {
+    synchronized void saveData() {
         if (data == null || dataFile == null) return;
         try {
             data.save(dataFile);
@@ -2429,15 +1998,28 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
         }
     }
 
-    private void saveActiveTickets() {
+    synchronized void saveActiveTickets() {
         if (data == null) return;
 
-        data.set("active", null);
-        for (Ticket ticket : activeTickets.values()) {
-            String base = "active." + ticket.id + ".";
+        unsavedChanges = false;
+        // Until the bot is connected, the file knows more than the memory
+        if (restored) {
+            saveTickets("active", activeTickets);
+            saveTickets("closed", closedTickets);
+        }
+        panels.save(data);
+        saveData();
+    }
+
+    private void saveTickets(String path, Map<String, Ticket> tickets) {
+        data.set(path, null);
+        for (Ticket ticket : tickets.values()) {
+            String base = path + "." + ticket.id + ".";
             data.set(base + "user-id", ticket.userId);
             data.set(base + "minecraft", ticket.minecraftName);
             data.set(base + "subject", ticket.subject);
+            data.set(base + "description", ticket.description);
+            data.set(base + "answers", new ArrayList<>(ticket.answers));
             data.set(base + "channel-id", ticket.channelId);
             data.set(base + "message-id", ticket.welcomeMessageId);
             data.set(base + "priority", ticket.priority != null ? ticket.priority.name() : "MEDIUM");
@@ -2446,22 +2028,31 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
             data.set(base + "claimed-by-id", ticket.claimedById);
             data.set(base + "created-at", ticket.createdAt);
             data.set(base + "last-activity", ticket.lastActivity);
+            data.set(base + "first-response-at", ticket.firstResponseAt);
+            data.set(base + "unread", ticket.unread);
+            if (ticket.deleteAt > 0) data.set(base + "delete-at", ticket.deleteAt);
             List<String> participantEntries = new ArrayList<>();
             for (Map.Entry<String, String> participant : ticket.participants.entrySet()) {
                 participantEntries.add(participant.getKey() + "|" + participant.getValue());
             }
             data.set(base + "participants", participantEntries);
         }
-        data.set("panel.channel-id", panelChannelId);
-        data.set("panel.message-id", panelMessageId);
-        data.set("panels", null);
-        for (Map.Entry<String, String> entry : panelMessageIds.entrySet()) {
-            if (entry.getValue() == null || entry.getValue().isEmpty()) continue;
-            String base = "panels." + entry.getKey() + ".";
-            data.set(base + "channel-id", panelChannelIds.getOrDefault(entry.getKey(), ""));
-            data.set(base + "message-id", entry.getValue());
-        }
-        saveData();
+    }
+
+    /** Save soon, for things that change often. */
+    void changed() {
+        unsavedChanges = true;
+    }
+
+    void activity(Ticket ticket) {
+        ticket.lastActivity = System.currentTimeMillis();
+        ticket.autoCloseWarningSent = false;
+        changed();
+    }
+
+    String channelUrl(Ticket ticket) {
+        Guild guild = plugin.getDiscordManager().getMainGuild();
+        return "https://discord.com/channels/" + (guild == null ? "@me" : guild.getId()) + "/" + ticket.channelId;
     }
 
     /**
@@ -2471,10 +2062,31 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
         if (data == null) return;
         Guild guild = plugin.getDiscordManager().getMainGuild();
         if (guild == null) return;
-        ConfigurationSection section = data.getConfigurationSection("active");
-        if (section == null) return;
 
-        int restored = 0;
+        for (Ticket ticket : readTickets("closed", guild)) {
+            closedTickets.put(ticket.id, ticket);
+            if (ticket.deleteAt > 0) {
+                long seconds = Math.max(5, (ticket.deleteAt - System.currentTimeMillis()) / 1000);
+                deleteLater(ticket, guild.getTextChannelById(ticket.channelId), seconds);
+            }
+        }
+        List<Ticket> open = readTickets("active", guild);
+        for (Ticket ticket : open) {
+            if (activeTickets.putIfAbsent(ticket.id, ticket) != null) continue;
+            channelToTicket.put(ticket.channelId, ticket.id);
+            userTicketCount.merge(ticket.userId, 1, Integer::sum);
+        }
+        if (!open.isEmpty()) {
+            info("Restored " + open.size() + " active ticket(s)");
+        }
+        restored = true;
+        saveActiveTickets();
+    }
+
+    private List<Ticket> readTickets(String path, Guild guild) {
+        List<Ticket> tickets = new ArrayList<>();
+        ConfigurationSection section = data.getConfigurationSection(path);
+        if (section == null) return tickets;
         for (String id : section.getKeys(false)) {
             ConfigurationSection entry = section.getConfigurationSection(id);
             if (entry == null) continue;
@@ -2499,6 +2111,11 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
             ticket.type = resolveTicketType(entry.getString("type", null));
             ticket.claimedBy = entry.getString("claimed-by", null);
             ticket.claimedById = entry.getString("claimed-by-id", null);
+            ticket.description = entry.getString("description", "");
+            ticket.answers.addAll(entry.getStringList("answers"));
+            ticket.firstResponseAt = entry.getLong("first-response-at");
+            ticket.unread = entry.getInt("unread");
+            ticket.deleteAt = entry.getLong("delete-at");
             ticket.createdAt = entry.getLong("created-at", System.currentTimeMillis());
             ticket.lastActivity = entry.getLong("last-activity", System.currentTimeMillis());
             for (String participantEntry : entry.getStringList("participants")) {
@@ -2507,19 +2124,11 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
                     ticket.participants.put(parts[0], parts[1]);
                 }
             }
-            ticket.welcomeButtons.add(buildActionButton("DANGER", "close_ticket", closeButtonLabel, closeButtonEmoji));
-            ticket.welcomeButtons.add(buildActionButton("SECONDARY", "claim_ticket", claimButtonLabel, claimButtonEmoji));
+            setActionButtons(ticket);
 
-            activeTickets.put(id, ticket);
-            channelToTicket.put(channelId, id);
-            userTicketCount.merge(userId, 1, Integer::sum);
-            restored++;
+            tickets.add(ticket);
         }
-
-        if (restored > 0) {
-            info("Restored " + restored + " active ticket(s)");
-        }
-        saveActiveTickets();
+        return tickets;
     }
 
     /**
@@ -2577,8 +2186,7 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
         String minecraftName = recovery.minecraftName != null ? recovery.minecraftName : "Unknown";
         Ticket ticket = new Ticket(ticketId, recovery.discordId, minecraftName, subject, recovery.channelId);
         ticket.dbId = recovery.id;
-        ticket.welcomeButtons.add(buildActionButton("DANGER", "close_ticket", closeButtonLabel, closeButtonEmoji));
-        ticket.welcomeButtons.add(buildActionButton("SECONDARY", "claim_ticket", claimButtonLabel, claimButtonEmoji));
+        setActionButtons(ticket);
         activeTickets.put(ticketId, ticket);
         channelToTicket.put(recovery.channelId, ticketId);
         if (recovery.discordId != null) {
@@ -2720,7 +2328,7 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
     /**
      * Re-render and in-place edit the welcome message for a ticket.
      */
-    private void refreshWelcomeMessage(Ticket ticket) {
+    void refreshWelcomeMessage(Ticket ticket) {
         if (ticket.welcomeMessageId == null) {
             debug("Cannot refresh welcome message for ticket #" + ticket.id + " - no message id captured yet");
             return;
@@ -2748,7 +2356,7 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
      * the database when the in-memory registry lost it. Sends an ephemeral
      * error embed when the channel really has no open ticket.
      */
-    private void resolveTicketFromEvent(SlashCommandInteractionEvent event, Consumer<Ticket> onResolved) {
+    void resolveTicketFromEvent(SlashCommandInteractionEvent event, Consumer<Ticket> onResolved) {
         resolveTicketChannel(event.getChannel().getId(),
             ticketId -> {
                 Ticket ticket = activeTickets.get(ticketId);
@@ -2764,7 +2372,7 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
     }
 
     private void replyNotATicketChannel(SlashCommandInteractionEvent event) {
-        if (isPanelChannel(event.getChannel().getId())) {
+        if (panels.isPanelChannel(event.getChannel().getId())) {
             event.replyEmbeds(EmbedUtils.infoEmbed("Ticket Panel",
                     "This is the ticket panel channel. Open a ticket with the panel button first, then use this command inside the ticket channel.").build())
                 .setEphemeral(true).queue();
@@ -2775,24 +2383,11 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
             .setEphemeral(true).queue();
     }
 
-    private boolean isPanelChannel(String channelId) {
-        if (panelChannelId != null && panelChannelId.equals(channelId)) {
-            return true;
-        }
-        for (String id : panelChannelIds.values()) {
-            if (channelId.equals(id)) {
-                return true;
-            }
-        }
-        String configured = plugin.getConfig().getString("discord.channels.tickets", "");
-        return configured != null && configured.matches("\\d+") && configured.equals(channelId);
-    }
-
     /**
      * Permission gate for ticket edits. Returns true if the member may edit the ticket.
      * Sends an ephemeral error embed and returns false otherwise.
      */
-    private boolean checkEditPermission(SlashCommandInteractionEvent event, Member member, Ticket ticket) {
+    boolean checkEditPermission(SlashCommandInteractionEvent event, Member member, Ticket ticket) {
         if (member == null) {
             event.replyEmbeds(EmbedUtils.errorEmbed("Permission Denied",
                     "This command can only be used in a guild.").build())
@@ -2812,213 +2407,4 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
         return true;
     }
 
-    /**
-     * Persist subject changes to the database when supported.
-     */
-    private void persistSubjectChange(Ticket ticket, String newSubject) {
-        if (ticket.dbId <= 0) return;
-        plugin.getDatabaseManager().executeAsync(() -> {
-            String sql = "UPDATE tickets SET subject = ? WHERE id = ?";
-            try (java.sql.Connection conn = plugin.getDatabaseManager().getConnection();
-                 java.sql.PreparedStatement stmt = conn.prepareStatement(sql)) {
-                stmt.setString(1, newSubject);
-                stmt.setInt(2, ticket.dbId);
-                stmt.executeUpdate();
-            }
-            return null;
-        });
-    }
-    
-    /**
-     * Ticket data class
-     */
-    private static class Ticket {
-        final String id;
-        final String userId;
-        final String minecraftName;
-        String subject;
-        String description;
-        final String channelId;
-        String welcomeMessageId;
-        final List<Button> welcomeButtons;
-        long createdAt;
-        long lastActivity;
-        String claimedBy;
-        String claimedById;
-        String closeReason;
-        final Map<String, String> participants;
-        TicketPriority priority;
-        TicketType type;
-        boolean autoCloseWarningSent;
-        final List<String> answers;
-        final List<TicketMessage> messages;
-        int dbId; // Database ticket ID
-
-        Ticket(String id, String userId, String minecraftName, String subject, String channelId) {
-            this.id = id;
-            this.userId = userId;
-            this.minecraftName = minecraftName;
-            this.subject = subject;
-            this.description = "";
-            this.channelId = channelId;
-            this.welcomeMessageId = null;
-            this.welcomeButtons = new ArrayList<>();
-            this.createdAt = System.currentTimeMillis();
-            this.lastActivity = createdAt;
-            this.closeReason = null;
-            this.participants = new LinkedHashMap<>();
-            this.priority = TicketPriority.MEDIUM;
-            this.type = null;
-            this.autoCloseWarningSent = false;
-            this.answers = new ArrayList<>();
-            this.messages = new ArrayList<>();
-            this.dbId = -1;
-        }
-
-        void addMessage(String author, String content) {
-            messages.add(new TicketMessage(author, content, System.currentTimeMillis()));
-        }
-
-        String generateTranscript() {
-            StringBuilder transcript = new StringBuilder();
-            transcript.append("Ticket #").append(id).append(" - ").append(subject).append("\n");
-            transcript.append("User: ").append(minecraftName).append("\n");
-            transcript.append("Priority: ").append(priority != null ? priority.label : "MEDIUM").append("\n");
-            transcript.append("Created: ").append(new Date(createdAt)).append("\n");
-            transcript.append("Claimed by: ").append(claimedBy != null ? claimedBy : "None").append("\n");
-            if (!participants.isEmpty()) {
-                transcript.append("Participants: ").append(String.join(", ", participants.values())).append("\n");
-            }
-            if (closeReason != null && !closeReason.isEmpty()) {
-                transcript.append("Close reason: ").append(closeReason).append("\n");
-            }
-            transcript.append("\n--- Messages ---\n\n");
-
-            for (TicketMessage msg : messages) {
-                transcript.append("[").append(new Date(msg.timestamp)).append("] ");
-                transcript.append(msg.author).append(": ").append(msg.content).append("\n");
-            }
-
-            return transcript.toString();
-        }
-
-        String generateHtmlTranscript() {
-            StringBuilder html = new StringBuilder();
-            html.append("<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n");
-            html.append("<title>Ticket #").append(escapeHtml(id)).append("</title>\n");
-            html.append("<style>")
-                .append("body{font-family:Arial,Helvetica,sans-serif;background:#313338;color:#dbdee1;margin:24px;}")
-                .append("h1{font-size:20px;}h2{font-size:16px;}")
-                .append(".meta{padding:12px;margin:16px 0;background:#2b2d31;border-radius:8px;line-height:1.6;}")
-                .append(".msg{padding:8px 12px;margin:6px 0;background:#2b2d31;border-radius:6px;}")
-                .append(".author{color:#5865f2;font-weight:bold;}")
-                .append(".time{color:#949ba4;font-size:12px;margin-left:8px;}")
-                .append("pre{white-space:pre-wrap;margin:4px 0 0;font-family:inherit;}")
-                .append("</style>\n</head>\n<body>\n");
-
-            html.append("<h1>Ticket #").append(escapeHtml(id)).append(" - ")
-                .append(escapeHtml(subject)).append("</h1>\n");
-            html.append("<div class=\"meta\">");
-            html.append("<div><b>User:</b> ").append(escapeHtml(minecraftName)).append("</div>");
-            html.append("<div><b>Priority:</b> ")
-                .append(escapeHtml(priority != null ? priority.label : "MEDIUM")).append("</div>");
-            html.append("<div><b>Created:</b> ").append(new Date(createdAt)).append("</div>");
-            html.append("<div><b>Claimed by:</b> ")
-                .append(escapeHtml(claimedBy != null ? claimedBy : "None")).append("</div>");
-            if (!participants.isEmpty()) {
-                html.append("<div><b>Participants:</b> ")
-                    .append(escapeHtml(String.join(", ", participants.values()))).append("</div>");
-            }
-            if (closeReason != null && !closeReason.isEmpty()) {
-                html.append("<div><b>Close reason:</b> ").append(escapeHtml(closeReason)).append("</div>");
-            }
-            html.append("</div>\n<h2>Messages</h2>\n");
-
-            for (TicketMessage msg : messages) {
-                html.append("<div class=\"msg\"><span class=\"author\">").append(escapeHtml(msg.author))
-                    .append("</span><span class=\"time\">").append(new Date(msg.timestamp)).append("</span>")
-                    .append("<pre>").append(escapeHtml(msg.content)).append("</pre></div>\n");
-            }
-
-            html.append("</body>\n</html>\n");
-            return html.toString();
-        }
-
-        private String escapeHtml(String value) {
-            if (value == null) return "";
-            return value.replace("&", "&amp;").replace("<", "&lt;")
-                .replace(">", "&gt;").replace("\"", "&quot;");
-        }
-    }
-    
-    private static class TicketMessage {
-        final String author;
-        final String content;
-        final long timestamp;
-        
-        TicketMessage(String author, String content, long timestamp) {
-            this.author = author;
-            this.content = content;
-            this.timestamp = timestamp;
-        }
-    }
-
-    /**
-     * A configurable ticket type shown as a button on the panel.
-     */
-    public static class TicketType {
-        final String id;
-        String label;
-        String emoji;
-        String style;
-        String category;
-        String supportRole;
-        String channelNameFormat;
-        String subject;
-        String welcomeTitle;
-        String welcomeDescription;
-        String color;
-        String guiMaterial;
-        String optionDescription;
-        String pingRole;
-        String transcriptChannel;
-        int autoCloseHours;
-        final List<String> questions;
-
-        TicketType(String id, String label) {
-            this.id = id;
-            this.label = label;
-            this.emoji = "";
-            this.style = "PRIMARY";
-            this.category = "";
-            this.supportRole = "";
-            this.channelNameFormat = "";
-            this.subject = "";
-            this.color = null;
-            this.guiMaterial = "PAPER";
-            this.optionDescription = "";
-            this.pingRole = "";
-            this.transcriptChannel = "";
-            this.autoCloseHours = -1;
-            this.questions = new ArrayList<>();
-        }
-    }
-
-    private static class PanelConfig {
-        final String id;
-        String channelSpec = "";
-        String mode = "buttons";
-        String title = "";
-        String description = "";
-        String color = "";
-        String image = "";
-        String thumbnail = "";
-        String footer = "";
-        String selectPlaceholder = "";
-        final List<String> typeIds = new ArrayList<>();
-
-        PanelConfig(String id) {
-            this.id = id;
-        }
-    }
 }

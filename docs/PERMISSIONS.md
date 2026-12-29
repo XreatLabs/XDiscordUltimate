@@ -13,6 +13,7 @@ All permission nodes are defined in `plugin.yml`. Defaults use the standard Bukk
 | `xdiscord.embed` | Send custom embeds with `/embed` | op |
 | `xdiscord.verify` | Use `/verify` | true |
 | `xdiscord.unlink` | Unlink your own Discord account with `/unlink` | true |
+| `xdiscord.reply` | Answer Discord messages with `/dreply` | true |
 | `xdiscord.support` | Create support tickets with `/support` | true |
 | `xdiscord.report` | Report players with `/report` | true |
 | `xdiscord.bypass.verification` | Bypass the Discord verification requirement | false |
@@ -25,7 +26,7 @@ All permission nodes are defined in `plugin.yml`. Defaults use the standard Bukk
 ## Notes
 
 - `xdiscord.*` is defined with children set to `true` for: `xdiscord.admin`, `xdiscord.announce`, `xdiscord.console`, `xdiscord.verify`, `xdiscord.unlink`, `xdiscord.support`, `xdiscord.report`, `xdiscord.embed`, `xdiscord.ip`, `xdiscord.ip.admin`, `xdiscord.whitelist`, `xdiscord.bypass.verification`, `xdiscord.bypass.filter`, and `xdiscord.language`.
-- `/stats`, `/discord`, and `/help` do not require permissions in plugin.yml.
+- `/stats`, `/discord`, and `/discordhelp` do not require permissions in plugin.yml.
 - `/report` additionally requires a linked (verified) Discord account when the moderation module is active, regardless of permission.
 - `/support` requires a linked Discord account to create a ticket.
 - Discord-side permissions are separate: the bot uses Discord roles and the `adminIDs` list, not Bukkit permissions. For example, `/ipset` requires the Discord Manage Channel permission, `/rolemenu post` requires Manage Roles, and bot console commands require a trusted `adminIDs` entry.

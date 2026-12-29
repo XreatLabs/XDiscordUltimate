@@ -8,7 +8,7 @@ Keys under `features.moderation`:
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `enabled` | `true` | Enables the module. |
+| `enabled` | `false` | Enables the module. |
 | `sync-bans` | `true` | Minecraft bans also ban the linked Discord user; Discord bans are applied to linked Minecraft players. |
 | `sync-kicks` | `false` | Post Minecraft kicks to Discord. |
 | `sync-mutes` | `false` | Sync mutes: Discord timeouts and the muted role mute the player in Minecraft chat. |

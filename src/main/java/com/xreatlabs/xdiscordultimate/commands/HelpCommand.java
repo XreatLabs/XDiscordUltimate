@@ -59,10 +59,6 @@ public class HelpCommand implements CommandExecutor, TabCompleter {
                         plugin.getMessageManager().sendError(player, "errors.no-permission");
                     }
                     break;
-                case "voice":
-                case "tts":
-                    getHelpGUI().openVoiceHelp(player);
-                    break;
                 default:
                     getHelpGUI().openMainHelp(player);
                     break;
@@ -89,7 +85,7 @@ public class HelpCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage(color("&8▸ &e/xdiscord info &8- &7Show plugin information"));
         sender.sendMessage(color("&8▸ &e/dconsole &8- &7Toggle Discord console"));
         sender.sendMessage("");
-        sender.sendMessage(color("&7For detailed help, use &b/help &7in-game!"));
+        sender.sendMessage(color("&7For detailed help, use &b/discordhelp &7in-game!"));
     }
     
     private String color(String message) {
@@ -101,7 +97,7 @@ public class HelpCommand implements CommandExecutor, TabCompleter {
         if (args.length == 1) {
             List<String> categories = Arrays.asList(
                 "discord", "verification", "report", "moderation",
-                "support", "ticket", "voice", "tts"
+                "support", "ticket"
             );
 
             if (sender instanceof Player && plugin.getAdminUtils().isAdmin((Player) sender)) {

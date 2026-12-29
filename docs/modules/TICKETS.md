@@ -8,7 +8,7 @@ Keys under `features.tickets`:
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `enabled` | `true` | Enables the module. |
+| `enabled` | `false` | Enables the module. |
 | `ticket-category` | `"Support Tickets"` | Category where ticket channels are created. |
 | `ticket-panel-channel` | `"ticket-logs"` | Channel holding the creation panel. |
 | `transcript-channel` | `"ticket-logs"` | Channel where transcripts are uploaded. |
@@ -19,8 +19,10 @@ Keys under `features.tickets`:
 | `auto-close-warning-minutes` | `60` | Minutes before closing to send the warning. |
 | `player-close` | `true` | Allow creators to close their own tickets. |
 | `save-transcript` | `true` | Save and upload transcripts. |
-| `close-delete-delay-seconds` | `10` | Delay before deleting a closed channel. `0` keeps it. |
+| `close-delete-delay-seconds` | `10` | Delay before deleting a closed channel. `0` keeps it. A closed ticket can be reopened while its channel exists. |
 | `creation-cooldown-seconds` | `60` | Cooldown between ticket creations by one user. `0` disables. |
+| `close-confirmation` | `true` | Ask before closing with the button, with an option to enter a reason. |
+| `in-game-replies` | `true` | Show staff replies in Minecraft to the player who opened the ticket. |
 | `feedback-enabled` | `true` | DM a 1-5 rating prompt after closing. |
 | `transcript-format` | `text` | `text` or `html`. |
 | `channel-name-format` | `"ticket-%id%"` | Ticket channel name format. |
@@ -54,11 +56,16 @@ When `panels` is set, each entry posts its own panel message. Supported keys: `c
 ## Commands
 
 In-game:
-- `/support` (alias `/ticket`) - opens the ticket GUI. Requires the tickets feature and a verified player. Permission: `xdiscord.support` (default true).
+- `/support` (alias `/ticket`) - opens the ticket GUI. Requires the tickets feature and a verified player. Permission: `xdiscord.support` (default true). The questions of the ticket type are asked in chat.
+- `/support reply [number] <message>` - answers a ticket. The number is only needed with more than one open ticket.
+- `/support list` - shows your open tickets.
 
 Discord:
 - `/ticket create [subject] [priority]`
 - `/ticket close [reason]`, `/ticket info`, `/ticket priority <level>`
+- `/ticket unclaim` - hands a claimed ticket back to the team
+- `/ticket reopen` - opens the closed ticket in this channel again; the Reopen button does the same
+- `/ticket stats [days]` - tickets, rating and first reply time per staff member (support staff only)
 - `/ticket adduser <user>`, `/ticket removeuser <user>`
 - `/ticket edit title|description|priority|addbutton|removebutton`
 - `/ticket panel [id]` - reposts one panel from `panels` or all of them. Requires Manage Server.
@@ -69,4 +76,6 @@ Discord:
 - If `tickets.yml` loses an open ticket, the module rebuilds it from the tickets database at startup and then when a ticket command is used in that channel.
 - Override embed styling with `messages.embeds.ticket-panel`, `ticket-welcome`, and `ticket-closed`.
 - Without `types` the panel shows a single default button; button panels show at most 5 types, dropdown panels at most 25.
+- Transcripts contain up to 2,000 messages, read from Discord when the ticket closes.
+- Replies sent while the player is offline are counted and announced on the next join.
 - Transcripts are written to the plugin's `transcripts` folder and uploaded when `save-transcript` is true.

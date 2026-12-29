@@ -11,7 +11,6 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -72,17 +71,6 @@ public class HelpGUI implements Listener {
             "&8▸ &7Create support tickets",
             "&8▸ &7Get assistance from staff",
             "&8▸ &7Track ticket progress",
-            "",
-            "&e➤ Click to open"));
-
-        inv.setItem(29, createGradientItem(Material.NOTE_BLOCK, 
-            "<gradient:#AA00AA:#FF55FF>Voice & TTS</gradient>",
-            "&7━━━━━━━━━━━━━━━━━━━━━━━━━━",
-            "&fVoice channel features",
-            "",
-            "&8▸ &7Text-to-speech",
-            "&8▸ &7Voice announcements",
-            "&8▸ &7Discord voice integration",
             "",
             "&e➤ Click to open"));
 
@@ -275,56 +263,6 @@ public class HelpGUI implements Listener {
         player.openInventory(inv);
     }
 
-    public void openVoiceHelp(Player player) {
-        Inventory inv = Bukkit.createInventory(null, 36, color("<gradient:#AA00AA:#FF55FF>Voice & TTS</gradient>"));
-
-        inv.setItem(0, createGradientItem(Material.ARROW, "&7← Back to Main Help", "&7Click to go back"));
-
-        inv.setItem(10, createGradientItem(Material.NOTE_BLOCK, "<gradient:#AA00AA:#FF55FF>Text-to-Speech</gradient>",
-            "&7━━━━━━━━━━━━━━━━━━━━━━━━━━",
-            "&fVoice announcements:",
-            "",
-            "&8▸ &7Player join/leave messages",
-            "&8▸ &7Chat messages read aloud",
-            "&8▸ &7Discord messages in voice",
-            "&8▸ &7Important notifications",
-            "",
-            "&7Automatic in Discord voice"));
-
-        inv.setItem(12, createGradientItem(Material.JUKEBOX, "<gradient:#55FFFF:#5555FF>Voice Integration</gradient>", 
-            "&7━━━━━━━━━━━━━━━━━━━━━━━━━━",
-            "&fDiscord voice features:",
-            "",
-            "&8▸ &7Real-time chat reading",
-            "&8▸ &7Player event announcements",
-            "&8▸ &7Cross-platform communication",
-            "&8▸ &7Smart message filtering"));
-
-        inv.setItem(14, createGradientItem(Material.REDSTONE_TORCH, "<gradient:#FFAA00:#FF5500>Voice Settings</gradient>", 
-            "&7━━━━━━━━━━━━━━━━━━━━━━━━━━",
-            "&fConfigurable options:",
-            "",
-            "&8▸ &7Enable/disable TTS",
-            "&8▸ &7Voice speed control",
-            "&8▸ &7Message filtering",
-            "&8▸ &7Channel restrictions",
-            "",
-            "&7Contact admin to adjust"));
-
-        inv.setItem(16, createGradientItem(Material.DIAMOND, "<gradient:#55FF55:#00AA00>Requirements</gradient>",
-            "&7━━━━━━━━━━━━━━━━━━━━━━━━━━",
-            "&fTo use voice features:",
-            "",
-            "&a✓ &7Discord verification required",
-            "&a✓ &7Join Discord voice channel",
-            "&a✓ &7Bot needs voice permissions",
-            "",
-            "&7Features work automatically"));
-
-        openGUIs.put(player.getUniqueId(), "voice");
-        player.openInventory(inv);
-    }
-
     public void openAdminHelp(Player player) {
         if (!plugin.getAdminUtils().isAdmin(player)) {
             plugin.getMessageManager().sendError(player, "errors.no-permission");
@@ -425,8 +363,6 @@ public class HelpGUI implements Listener {
                 openModerationHelp(player);
             } else if (stripped.contains("Support") && stripped.contains("Tickets")) {
                 openSupportHelp(player);
-            } else if (stripped.contains("Voice") && stripped.contains("TTS")) {
-                openVoiceHelp(player);
             } else if (stripped.contains("Admin") && stripped.contains("Commands")) {
                 openAdminHelp(player);
             } else if (stripped.contains("XDiscordUltimate")) {
@@ -448,10 +384,9 @@ public class HelpGUI implements Listener {
         player.sendMessage(color("&8▸ &7Discord-Minecraft integration"));
         player.sendMessage(color("&8▸ &7Player verification system"));
         player.sendMessage(color("&8▸ &7Report and ticket system"));
-        player.sendMessage(color("&8▸ &7Voice/TTS features"));
         player.sendMessage(color("&8▸ &7Admin console access"));
         player.sendMessage("");
-        player.sendMessage(color("&7Use &b/help &7to open the help GUI again!"));
+        player.sendMessage(color("&7Use &b/discordhelp &7to open the help GUI again!"));
     }
     
     private ItemStack createItem(Material material, String name, String... lore) {

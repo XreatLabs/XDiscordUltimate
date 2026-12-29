@@ -25,17 +25,13 @@ import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitRunnable;
 
 import java.sql.Timestamp;
-import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ThreadLocalRandom;
 import com.xreatlabs.xdiscordultimate.utils.SchedulerCompat;
 
 public class VerificationModule extends Module {
@@ -47,6 +43,9 @@ public class VerificationModule extends Module {
     private final Map<UUID, Long> verificationCooldowns;
     private final Map<UUID, Integer> failedAttempts;
     private VerificationListener verificationListener;
+    private final LoginGate.LoginCodes loginCodes = new LoginGate.LoginCodes(this::randomCode, System::currentTimeMillis);
+    private final LoginGate loginGate;
+    private final Map<String, long[]> linkFailures = new ConcurrentHashMap<>(); // Discord ID -> count, locked until
     private org.bukkit.scheduler.BukkitTask checkTask;
     private org.bukkit.scheduler.BukkitTask cleanupTask;
     
@@ -71,6 +70,7 @@ public class VerificationModule extends Module {
         this.pendingVerifications = new ConcurrentHashMap<>();
         this.verificationCooldowns = new ConcurrentHashMap<>();
         this.failedAttempts = new ConcurrentHashMap<>();
+        this.loginGate = new LoginGate(plugin, loginCodes);
     }
     
     @Override
@@ -94,6 +94,7 @@ public class VerificationModule extends Module {
         
         // Start code cleanup task
         startCodeCleanupTask();
+        Bukkit.getPluginManager().registerEvents(loginGate, plugin);
         
         info("Verification module enabled - waiting for Discord...");
     }
@@ -128,11 +129,20 @@ public class VerificationModule extends Module {
 
     @Override
     public List<SlashCommandData> getSlashCommands() {
-        return Collections.singletonList(Commands.slash("verify", "Link your Discord account to Minecraft"));
+        return java.util.Arrays.asList(
+            Commands.slash("verify", "Link your Discord account to Minecraft"),
+            Commands.slash("link", "Link with the code from the Minecraft disconnect screen")
+                .addOption(net.dv8tion.jda.api.interactions.commands.OptionType.STRING, "code", "The code Minecraft shows you", true));
     }
 
     @Override
     public boolean handleSlashCommand(SlashCommandInteractionEvent event) {
+        if ("link".equals(event.getName())) {
+            event.deferReply(true).queue();
+            linkWithCode(event.getUser(), event.getOption("code").getAsString(),
+                reply -> event.getHook().editOriginalEmbeds(reply.build()).queue());
+            return true;
+        }
         if (!"verify".equals(event.getName())) {
             return false;
         }
@@ -170,6 +180,10 @@ public class VerificationModule extends Module {
 
     @Override
     public boolean handleTextCommand(MessageReceivedEvent event, String command, String args) {
+        if ("link".equals(command)) {
+            linkWithCode(event.getAuthor(), args, reply -> event.getMessage().replyEmbeds(reply.build()).queue());
+            return true;
+        }
         if (!"verify".equals(command)) {
             return false;
         }
@@ -198,6 +212,7 @@ public class VerificationModule extends Module {
             plugin.getDiscordManager().getJDA().removeEventListener(verificationListener);
         }
 
+        org.bukkit.event.HandlerList.unregisterAll(loginGate);
         stopCheckTask();
         if (cleanupTask != null) {
             cleanupTask.cancel();
@@ -228,6 +243,8 @@ public class VerificationModule extends Module {
         failedAttemptCooldownSeconds = getConfig().getInt("failed-attempt-cooldown-seconds", 5);
         maxVerifyAttempts = getConfig().getInt("max-verify-attempts", 5);
         verifyLockoutSeconds = getConfig().getInt("verify-lockout-seconds", 300);
+        loginCodes.setMinutes(codeExpiryMinutes);
+        loginGate.configure(getConfig());
     }
 
     /**
@@ -378,37 +395,88 @@ public class VerificationModule extends Module {
      * Complete the verification process
      */
     private void completeVerification(Player player, PendingVerification pending) {
-        // Remove from pending
         pendingVerifications.remove(pending.code);
         
-        // Remove from database
         plugin.getDatabaseManager().removeVerificationCode(pending.code);
-        
-        // Save to database
-        plugin.getDatabaseManager().linkAccount(
-            player.getUniqueId(),
-            pending.discordId,
-            player.getName(),
-            pending.discordName
-        ).thenAccept(success -> {
+        link(player.getUniqueId(), player.getName(), pending.discordId, pending.discordName).whenComplete((linked, failure) ->
+            SchedulerCompat.runTask(plugin, () -> {
+                if (failure != null || !linked) {
+                    plugin.getMessageManager().sendError(player, "verification.verification-failed");
+                    return;
+                }
+                plugin.getMessageManager().sendMessage(player, "verification.success");
+                player.sendMessage(plugin.getMessageManager().colorize("<gradient:#55FF55:#00AA00>Your account has been linked to Discord user</gradient> &e" + pending.discordName + "&a!"));
+            }));
+    }
+
+    /**
+     * Link with a code from the disconnect screen, for players who cannot join yet.
+     */
+    private void linkWithCode(User user, String code, java.util.function.Consumer<EmbedBuilder> reply) {
+        String discordId = user.getId();
+        long now = System.currentTimeMillis();
+        long[] failures = linkFailures.computeIfAbsent(discordId, id -> new long[2]);
+        if (failures[1] > now) {
+            reply.accept(EmbedUtils.errorEmbed("Too Many Attempts",
+                "Try again in " + Math.max(1, (failures[1] - now) / 1000) + " seconds."));
+            return;
+        }
+        if (oneTimeOnly && plugin.getDatabaseManager().links().player(discordId) != null) {
+            DatabaseManager.LinkedAccountInfo info = getLinkedAccountInfo(discordId);
+            reply.accept(info != null ? buildAlreadyLinkedEmbed(info, user)
+                : EmbedUtils.errorEmbed("Account Already Linked", "Your Discord account is already linked."));
+            return;
+        }
+
+        LoginGate.LoginCodes.Entry entry = loginCodes.take(code);
+        if (entry == null) {
+            synchronized (failures) {
+                if (++failures[0] >= maxVerifyAttempts) {
+                    failures[0] = 0;
+                    failures[1] = now + verifyLockoutSeconds * 1000L;
+                }
+            }
+            reply.accept(EmbedUtils.errorEmbed("Unknown Code",
+                "This code is wrong or has expired. Join the Minecraft server again to get a new one."));
+            return;
+        }
+        linkFailures.remove(discordId);
+        link(entry.player, entry.name, discordId, user.getName()).whenComplete((linked, failure) -> {
+            if (failure != null || !linked) {
+                reply.accept(EmbedUtils.errorEmbed("Linking Failed", "Something went wrong. Please try again later."));
+            } else {
+                reply.accept(EmbedUtils.successEmbed("Account Linked",
+                    "You are linked to **" + entry.name + "**. You can join the Minecraft server now."));
+            }
+        });
+    }
+
+    /**
+     * Save a link and give everything that comes with it. The player does not have to be online.
+     */
+    private java.util.concurrent.CompletableFuture<Boolean> link(UUID uuid, String minecraftName, String discordId, String discordName) {
+        return plugin.getDatabaseManager().linkAccount(uuid, discordId, minecraftName, discordName).thenApply(success -> {
             if (success) {
                 // Run on main thread
                 SchedulerCompat.runTask(plugin, () -> {
-                    plugin.getMessageManager().sendMessage(player, "verification.success");
-                    player.sendMessage(plugin.getMessageManager().colorize("<gradient:#55FF55:#00AA00>Your account has been linked to Discord user</gradient> &e" + pending.discordName + "&a!"));
-                    
+                    Player player = Bukkit.getPlayer(uuid);
+
                     // Add to verified group if LuckPerms is available
                     if (plugin.getLuckPerms() != null && !verifiedGroup.isEmpty()) {
-                        addToLuckPermsGroup(player, verifiedGroup);
+                        addToLuckPermsGroup(uuid, minecraftName, verifiedGroup);
                     }
                     
                     // Add Discord role
-                    addDiscordRole(pending.discordId);
+                    addDiscordRole(discordId);
 
                     // Vault reward
                     if (plugin.getConfig().getBoolean("integrations.vault-reward.enabled", false)) {
                         double amount = plugin.getConfig().getDouble("integrations.vault-reward.amount", 100.0);
-                        if (com.xreatlabs.xdiscordultimate.integrations.VaultRewards.deposit(player, amount)) {
+                        // Unlinking and linking again must not pay twice
+                        if (com.xreatlabs.xdiscordultimate.integrations.VaultRewards.isAvailable()
+                            && rewardOnce(uuid, discordId)
+                            && com.xreatlabs.xdiscordultimate.integrations.VaultRewards.deposit(Bukkit.getOfflinePlayer(uuid), amount)
+                            && player != null) {
                             player.sendMessage(plugin.getMessageManager().colorize(
                                 "&7Verification reward: &a+" + amount + " &7(" 
                                     + com.xreatlabs.xdiscordultimate.integrations.VaultRewards.providerName() + ")"));
@@ -416,26 +484,41 @@ public class VerificationModule extends Module {
                     }
 
                     // Sync Discord nickname to Minecraft name (also updates DB)
-                    syncDiscordNickname(pending.discordId, player);
+                    syncDiscordNickname(discordId, minecraftName, uuid);
 
                     // Notify in Discord
-                    notifyDiscordVerification(pending.discordId, player.getName());
+                    notifyDiscordVerification(discordId, minecraftName);
 
                     // Emit PlayerVerifiedEvent for other modules to listen to
                     XDiscordEventBus.publish(new PlayerVerifiedEvent(
-                        player.getUniqueId(),
-                        player.getName(),
-                        pending.discordId,
-                        pending.discordName
-                    ));
+                        uuid, minecraftName, discordId, discordName));
                 });
-                
-                info("Player " + player.getName() + " verified with Discord user " + pending.discordName);
+
+                info("Player " + minecraftName + " verified with Discord user " + discordName);
             } else {
-                plugin.getMessageManager().sendError(player, "verification.verification-failed");
                 error("Failed to save verification to database");
             }
+            return success;
         });
+    }
+
+    /** True the first time a player and a Discord account ask for the reward. */
+    private synchronized boolean rewardOnce(UUID uuid, String discordId) {
+        java.io.File file = new java.io.File(plugin.getDataFolder(), "vault-rewards.yml");
+        org.bukkit.configuration.file.YamlConfiguration data =
+            org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(file);
+        List<String> rewarded = data.getStringList("rewarded");
+        if (rewarded.contains(uuid.toString()) || rewarded.contains(discordId)) return false;
+        rewarded.add(uuid.toString());
+        rewarded.add(discordId);
+        data.set("rewarded", rewarded);
+        try {
+            data.save(file);
+            return true;
+        } catch (java.io.IOException e) {
+            error("Could not save vault-rewards.yml, so no reward was paid", e);
+            return false;
+        }
     }
     
     /**
@@ -488,9 +571,17 @@ public class VerificationModule extends Module {
     }
     
     /**
-     * Generate random verification code
+     * Generate a verification code that is not in use
      */
     private String generateRandomCode() {
+        String code;
+        do {
+            code = randomCode();
+        } while (pendingVerifications.containsKey(code));
+        return code;
+    }
+
+    private String randomCode() {
         String chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
         StringBuilder code = new StringBuilder();
         
@@ -498,28 +589,22 @@ public class VerificationModule extends Module {
             code.append(chars.charAt(SECURE_RANDOM.nextInt(chars.length())));
         }
         
-        // Ensure code is unique
-        String finalCode = code.toString();
-        if (pendingVerifications.containsKey(finalCode)) {
-            return generateRandomCode();
-        }
-        
-        return finalCode;
+        return code.toString();
     }
     
     /**
      * Add player to LuckPerms group using the API directly
      */
-    private void addToLuckPermsGroup(Player player, String group) {
+    private void addToLuckPermsGroup(UUID uuid, String name, String group) {
         if (!plugin.isLuckPermsEnabled() || plugin.getLuckPerms() == null) {
             debug("LuckPerms not available, skipping group change");
             return;
         }
-        LuckPermsBridge.addToGroup(plugin.getLuckPerms(), player.getUniqueId(), group).whenComplete((done, failure) -> {
+        LuckPermsBridge.addToGroup(plugin.getLuckPerms(), uuid, group).whenComplete((done, failure) -> {
             if (failure != null) {
                 error("Failed to add player to LuckPerms group: " + failure.getMessage(), failure);
             } else {
-                debug("Added player " + player.getName() + " to LuckPerms group: " + group);
+                debug("Added player " + name + " to LuckPerms group: " + group);
             }
         });
     }
@@ -527,8 +612,7 @@ public class VerificationModule extends Module {
     /**
      * Sync Discord nickname to Minecraft name
      */
-    private void syncDiscordNickname(String discordId, Player player) {
-        String minecraftName = player.getName();
+    private void syncDiscordNickname(String discordId, String minecraftName, UUID uuid) {
         if (!syncNickname) {
             debug("Nickname sync disabled in config");
             return;
@@ -572,8 +656,11 @@ public class VerificationModule extends Module {
             guild.modifyNickname(member, minecraftName).queue(
                 success -> {
                     info("Updated Discord nickname for " + discordId + " to '" + minecraftName + "'");
-                    SchedulerCompat.runTask(plugin, () -> player.sendMessage(plugin.getMessageManager().colorize(
-                        "<gradient:#55FF55:#00AA00>✓</gradient> &7Your Discord nickname has been updated to match your Minecraft name")));
+                    SchedulerCompat.runTask(plugin, () -> {
+                        Player player = Bukkit.getPlayer(uuid);
+                        if (player != null) player.sendMessage(plugin.getMessageManager().colorize(
+                            "<gradient:#55FF55:#00AA00>✓</gradient> &7Your Discord nickname has been updated to match your Minecraft name"));
+                    });
                     plugin.getDatabaseManager().updateDiscordName(discordId, minecraftName)
                         .thenAccept(updated -> {
                             if (updated) {
@@ -716,6 +803,16 @@ public class VerificationModule extends Module {
         if (discordId != null) {
             notifyDiscordUnlink(discordId);
             XDiscordEventBus.publish(new PlayerUnlinkedEvent(minecraftUuid, discordId));
+        }
+
+        // They could not join again without a link either
+        if (removed && loginGate.isActive()) {
+            SchedulerCompat.runTask(plugin, () -> {
+                Player online = Bukkit.getPlayer(minecraftUuid);
+                if (online != null && !online.isOp() && !plugin.getAdminUtils().canBypassVerification(online)) {
+                    online.kickPlayer(plugin.getMessageManager().getMessage("verification.login-unlinked"));
+                }
+            });
         }
 
         info("Unlinked Minecraft UUID " + minecraftUuid + " (discordId=" + discordId + ", removed=" + removed + ")");

@@ -1,10 +1,12 @@
 package com.xreatlabs.xdiscordultimate.modules.serverstatus;
 
+import java.util.List;
+import com.xreatlabs.xdiscordultimate.utils.Vanish;
+import com.xreatlabs.xdiscordultimate.utils.ServerPerformance;
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
 import com.xreatlabs.xdiscordultimate.modules.Module;
 import com.xreatlabs.xdiscordultimate.utils.EmbedUtils;
 import net.dv8tion.jda.api.EmbedBuilder;
-import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -119,9 +121,9 @@ public class ServerStatusModule extends Module {
     }
 
     private EmbedBuilder buildStatusEmbed() {
-        int onlinePlayers = Bukkit.getOnlinePlayers().size();
+        int onlinePlayers = Vanish.visiblePlayers().size();
         int maxPlayers = Bukkit.getMaxPlayers();
-        double tps = getTPS();
+        double tps = ServerPerformance.tps();
         long usedMemory = (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / 1024 / 1024;
         long maxMemory = Runtime.getRuntime().maxMemory() / 1024 / 1024;
         long uptime = ManagementFactory.getRuntimeMXBean().getUptime() / 1000;
@@ -129,17 +131,17 @@ public class ServerStatusModule extends Module {
         String uptimeStr = formatUptime(uptime);
         String playerList = getPlayerList();
 
-        Color statusColor = tps >= 18 ? EmbedUtils.SUCCESS : tps >= 15 ? EmbedUtils.WARNING : EmbedUtils.ERROR;
+        Color statusColor = tps < 0 || tps >= 18 ? EmbedUtils.SUCCESS : tps >= 15 ? EmbedUtils.WARNING : EmbedUtils.ERROR;
 
         EmbedBuilder embed = new EmbedBuilder()
             .setTitle("Server Status")
             .setColor(statusColor)
             .addField("Players", onlinePlayers + "/" + maxPlayers, true)
-            .addField("TPS", String.format("%.1f", tps), true)
+            .addField("TPS", ServerPerformance.formatTps(tps, 1), true)
             .addField("Memory", usedMemory + "/" + maxMemory + " MB", true)
             .addField("Uptime", uptimeStr, true)
             .addField("Version", Bukkit.getVersion().split("-")[0], true)
-            .addField("Status", tps >= 18 ? "Excellent" : tps >= 15 ? "Good" : "Lag", true)
+            .addField("Status", tps < 0 ? "Online" : tps >= 18 ? "Excellent" : tps >= 15 ? "Good" : "Lag", true)
             .setTimestamp(Instant.now())
             .setFooter("Last updated");
 
@@ -151,17 +153,18 @@ public class ServerStatusModule extends Module {
     }
 
     private String getPlayerList() {
-        if (Bukkit.getOnlinePlayers().isEmpty()) {
+        List<Player> online = Vanish.visiblePlayers();
+        if (online.isEmpty()) {
             return "*No players online*";
         }
 
-        String players = Bukkit.getOnlinePlayers().stream()
+        String players = online.stream()
             .map(Player::getName)
             .limit(20)
             .collect(Collectors.joining(", "));
 
-        if (Bukkit.getOnlinePlayers().size() > 20) {
-            players += " +" + (Bukkit.getOnlinePlayers().size() - 20) + " more";
+        if (online.size() > 20) {
+            players += " +" + (online.size() - 20) + " more";
         }
 
         return "`" + players + "`";
@@ -178,16 +181,6 @@ public class ServerStatusModule extends Module {
             return hours + "h " + minutes + "m";
         } else {
             return minutes + "m";
-        }
-    }
-
-    private double getTPS() {
-        try {
-            Object server = Bukkit.getServer().getClass().getMethod("getServer").invoke(Bukkit.getServer());
-            double[] tps = (double[]) server.getClass().getField("recentTps").get(server);
-            return Math.min(20.0, tps[0]);
-        } catch (Exception e) {
-            return 20.0;
         }
     }
 

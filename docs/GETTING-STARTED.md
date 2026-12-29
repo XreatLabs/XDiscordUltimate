@@ -1,6 +1,6 @@
 # Getting Started
 
-Step-by-step setup for XDiscordUltimate v1.3.1.
+Step-by-step setup for XDiscordUltimate v1.4.0.
 
 ## Requirements
 
@@ -14,11 +14,11 @@ Step-by-step setup for XDiscordUltimate v1.3.1.
 2. Click New Application and give it a name.
 3. Open the Bot tab, reset/create the token, and copy it. Treat the token like a password.
 4. On the Bot tab, enable the privileged intents:
-   - Presence Intent
    - Server Members Intent
    - Message Content Intent
+   - Presence Intent, only if you turn on `discord.intents.presences`
 
-XDiscordUltimate requests these gateway intents on login: guild members, guild presences, guild messages, message content, direct messages, message reactions, voice states, and emojis/stickers. The three privileged intents above must be enabled in the portal or the login fails.
+XDiscordUltimate requests these gateway intents on login: guild members, guild messages, message content, direct messages, message reactions, voice states, and emojis/stickers. The privileged intents above must be enabled in the portal or the login fails.
 
 ## 2. Invite the bot
 
@@ -45,7 +45,9 @@ discord:
   guild-id: "YOUR_GUILD_ID"
 ```
 
-The setup wizard can do this for you: run `/xdiscord setup` in-game or from the console. It asks for the bot token, guild ID, and chat channel ID, and writes `discord.bot-token`, `discord.guild-id`, `discord.channels.chat`, and `features.chat-bridge.chat-channel-id`.
+The setup wizard can do this for you: run `/xdiscord setup` in-game or from the console. It checks the token, lists your servers and channels to pick from, saves the settings and connects without a restart.
+
+After that, run `/setup` in Discord as an Administrator to turn features on and pick their channels and roles. On new installs only the chat bridge, verification and player stats are on.
 
 Recommended keys to review:
 
@@ -61,7 +63,7 @@ Recommended keys to review:
 
 Start the server and check the console for:
 
-- `XDiscordUltimate v1.3.1 has been enabled!`
+- `XDiscordUltimate v1.4.0 has been enabled!`
 - `Discord bot connected successfully!`
 - `Successfully connected to guild: <name>`
 - `Registered N slash commands to <guild>`
@@ -81,4 +83,4 @@ Then confirm in game and Discord:
 - Intents enabled in the Developer Portal.
 - At least one channel configured per feature you want to use.
 - Config validation warnings printed on startup are fixed where relevant. These warnings never block startup; they only list suspicious values.
-- For token or guild ID changes, restart the server. `/xdiscord reload` reloads configuration but does not restart the bot connection.
+- After changing the token or guild ID by hand, run `/xdiscord reconnect`.

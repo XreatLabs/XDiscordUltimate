@@ -106,7 +106,7 @@ help:
   stats: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/stats [player] &8- &7Lihat statistik'
   report: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/report <player> <reason> &8- &7Laporkan pemain'
   must-verify: <gradient:#FFAA00:#FF5555>Verifikasi Diperlukan!</gradient> &7Anda harus memverifikasi akun Discord untuk melaporkan pemain. Gunakan &e/verify &7di Discord.
-  help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/help &8- &7Tampilkan menu ini'
+  help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/discordhelp &8- &7Tampilkan menu ini'
 commands:
   verify: Hubungkan akun Discord Anda dengan Minecraft
   support: Buat tiket dukungan untuk bantuan staf

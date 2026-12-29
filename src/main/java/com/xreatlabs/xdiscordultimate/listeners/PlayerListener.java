@@ -1,5 +1,6 @@
 package com.xreatlabs.xdiscordultimate.listeners;
 
+import com.xreatlabs.xdiscordultimate.utils.Vanish;
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
 import com.xreatlabs.xdiscordultimate.modules.chatbridge.ChatBridgeModule;
 import com.xreatlabs.xdiscordultimate.modules.verification.VerificationModule;
@@ -23,6 +24,7 @@ public class PlayerListener implements Listener {
     
     private final XDiscordUltimate plugin;
     private final Map<UUID, Long> joinTimes;
+    private final java.util.Set<UUID> quitVanished = new java.util.HashSet<>();
     
     public PlayerListener(XDiscordUltimate plugin) {
         this.plugin = plugin;
@@ -53,7 +55,7 @@ public class PlayerListener implements Listener {
             @Override
             public void run() {
                 ChatBridgeModule chatBridge = plugin.getModuleManager().getModule(ChatBridgeModule.class);
-                if (chatBridge != null) {
+                if (chatBridge != null && !Vanish.isVanished(player)) {
                     chatBridge.sendJoinMessage(player);
                 }
             }
@@ -75,7 +77,7 @@ public class PlayerListener implements Listener {
                         player.sendMessage(plugin.getMessageManager().colorize(""));
                         player.sendMessage(plugin.getMessageManager().colorize("  &7Thank you for joining us!"));
                         player.sendMessage(plugin.getMessageManager().colorize("  &7Use &e/verify &7to link Discord"));
-                        player.sendMessage(plugin.getMessageManager().colorize("  &7Use &e/help &7for more info"));
+                        player.sendMessage(plugin.getMessageManager().colorize("  &7Use &e/discordhelp &7for more info"));
                         player.sendMessage(plugin.getMessageManager().colorize("<gradient:#55FFFF:#5555FF>━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</gradient>"));
                     }
                 }
@@ -83,6 +85,12 @@ public class PlayerListener implements Listener {
         }
     }
     
+    /** Vanish plugins may forget the player before the normal quit handler runs. */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onPlayerQuitFirst(PlayerQuitEvent event) {
+        if (Vanish.isVanished(event.getPlayer())) quitVanished.add(event.getPlayer().getUniqueId());
+    }
+
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
@@ -100,7 +108,7 @@ public class PlayerListener implements Listener {
         
         // Send leave message to Discord
         ChatBridgeModule chatBridge = plugin.getModuleManager().getModule(ChatBridgeModule.class);
-        if (chatBridge != null) {
+        if (chatBridge != null && !quitVanished.remove(uuid)) {
             chatBridge.sendLeaveMessage(player);
         }
         
@@ -117,7 +125,7 @@ public class PlayerListener implements Listener {
         plugin.getDatabaseManager().updatePlayerStats(player.getUniqueId(), "deaths", 1);
         
         // Send death message to Discord
-        if (deathMessage != null && !deathMessage.isEmpty()) {
+        if (deathMessage != null && !deathMessage.isEmpty() && !Vanish.isVanished(player)) {
             ChatBridgeModule chatBridge = plugin.getModuleManager().getModule(ChatBridgeModule.class);
             if (chatBridge != null) {
                 chatBridge.sendDeathMessage(player, deathMessage);
@@ -139,7 +147,7 @@ public class PlayerListener implements Listener {
         String advancementKey = event.getAdvancement().getKey().getKey();
 
         // Only process significant advancements (not recipes)
-        if (advancementKey.contains("recipes/")) {
+        if (advancementKey.contains("recipes/") || Vanish.isVanished(player)) {
             return;
         }
 

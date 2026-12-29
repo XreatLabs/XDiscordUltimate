@@ -6,9 +6,7 @@ import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
-import org.bukkit.Bukkit;
 
-import java.io.IOException;
 import java.util.concurrent.CompletableFuture;
 import java.util.logging.Level;
 import com.xreatlabs.xdiscordultimate.utils.SchedulerCompat;

@@ -1,5 +1,7 @@
 package com.xreatlabs.xdiscordultimate.modules.servercontrol;
 
+import com.xreatlabs.xdiscordultimate.utils.Vanish;
+import com.xreatlabs.xdiscordultimate.utils.ServerPerformance;
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
 import com.xreatlabs.xdiscordultimate.modules.Module;
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
@@ -69,14 +71,13 @@ public class ServerControlModule extends Module {
         public void onMessageReceived(MessageReceivedEvent event) {
             if (event.getAuthor().isBot()) return;
 
-            if (!event.getChannel().getName().equalsIgnoreCase(controlChannelName)) {
-                return;
-            }
+            if (!isControlChannel(event.getChannel())) return;
 
             String userId = event.getAuthor().getId();
-            if (!plugin.getAdminUtils().canExecuteServerControl(userId)) {
-                return;
-            }
+            if (!plugin.getAdminUtils().canExecuteServerControl(userId)) return;
+
+            // Bot Console already answers trusted admins in its own channel
+            if (plugin.getAdminUtils().isTrustedAdmin(userId) && isBotConsoleChannel(event.getChannel())) return;
 
             String message = event.getMessage().getContentRaw();
 
@@ -96,6 +97,21 @@ public class ServerControlModule extends Module {
 
             executeCommand(event, baseCommand, parts);
         }
+    }
+
+    private boolean isControlChannel(net.dv8tion.jda.api.entities.channel.Channel channel) {
+        return com.xreatlabs.xdiscordultimate.discord.DiscordManager.isChannel(channel, controlChannelName);
+    }
+
+    private boolean isBotConsoleChannel(net.dv8tion.jda.api.entities.channel.Channel channel) {
+        com.xreatlabs.xdiscordultimate.modules.botconsole.BotConsoleModule console = plugin.getModuleManager()
+            .getModule(com.xreatlabs.xdiscordultimate.modules.botconsole.BotConsoleModule.class);
+        return console != null && console.isConsoleChannel(channel);
+    }
+
+    /** Whether this module answers this user's commands in this channel. */
+    public boolean answers(net.dv8tion.jda.api.entities.channel.Channel channel, String userId) {
+        return isEnabled() && isControlChannel(channel) && plugin.getAdminUtils().canExecuteServerControl(userId);
     }
 
     private boolean isCommandAllowed(String command) {
@@ -166,13 +182,13 @@ public class ServerControlModule extends Module {
     }
     
     private void handleTPS(MessageReceivedEvent event) {
-        double tps = getTPS();
-        String status = tps >= 19 ? "🟢" : tps >= 15 ? "🟡" : "🔴";
-        event.getChannel().sendMessage(status + " Current TPS: " + String.format("%.2f", tps)).queue();
+        double tps = ServerPerformance.tps();
+        String status = ServerPerformance.icon(tps);
+        event.getChannel().sendMessage(status + " Current TPS: " + ServerPerformance.formatTps(tps, 2)).queue();
     }
     
     private void handleList(MessageReceivedEvent event) {
-        java.util.Collection<? extends org.bukkit.entity.Player> players = Bukkit.getOnlinePlayers();
+        java.util.List<org.bukkit.entity.Player> players = Vanish.visiblePlayers();
         if (players.isEmpty()) {
             event.getChannel().sendMessage("📊 No players online").queue();
             return;
@@ -185,16 +201,6 @@ public class ServerControlModule extends Module {
         list.append("```");
         
         event.getChannel().sendMessage(list.toString()).queue();
-    }
-    
-    private double getTPS() {
-        try {
-            Object server = plugin.getServer().getClass().getMethod("getServer").invoke(plugin.getServer());
-            double[] tps = (double[]) server.getClass().getField("recentTps").get(server);
-            return tps[0];
-        } catch (Exception e) {
-            return 20.0;
-        }
     }
     
     protected String getCommandFromMessage(String message) {

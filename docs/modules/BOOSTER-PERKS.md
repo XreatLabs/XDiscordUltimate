@@ -8,7 +8,7 @@ Keys under `features.booster-perks`:
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `enabled` | `true` | Enables the module. |
+| `enabled` | `false` | Enables the module. |
 | `permission-group` | `"booster"` | LuckPerms group added while boosting and removed afterwards. |
 | `sync-interval` | `300` | Seconds between booster scans. |
 | `use-native-detection` | `true` | Treat native Discord boosters (`isBoosting`) as boosting. |

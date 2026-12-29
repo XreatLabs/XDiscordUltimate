@@ -1,5 +1,5 @@
 # XDiscordUltimate Configuration
-# Version: 1.3.1 | Supports: Minecraft 1.16.5 - 26.x
+# Version: 1.4.0 | Supports: Minecraft 1.16.5 - 26.x
 # Docs: https://github.com/xreatlabs/xdiscordultimate/wiki
 #
 # Discord IDs: Enable Developer Mode in Discord Settings (User Settings > Advanced > Developer Mode), then right-click any channel/role/user and select "Copy ID"
@@ -9,6 +9,9 @@
 #   adminIDs:
 #     - "123456789012345678"
 adminIDs: []
+
+# Used by the plugin to add new options after an update. Do not change.
+config-version: 1
 
 general:
   debug: false
@@ -20,6 +23,7 @@ general:
   # Modrinth project slug or ID for update checks ("" = disabled)
   modrinth-project: "xdiscordultimate"
 
+# Most modules are off at first. Turn on the ones you want here, or use /setup in Discord.
 features:
   chat-bridge:
     enabled: true
@@ -44,13 +48,18 @@ features:
     play-mention-sound: true
     convert-emojis: true
     strip-discord-formatting: false
+    # Show who is typing in Discord above the hotbar
     show-typing-indicator: true
+    # Show the username, roles and Minecraft name when pointing at a Discord name in chat
+    hover-details: true
+    # Click a Discord name in chat, or use /dreply, to answer that message
+    allow-replies: true
     show-player-prefix: true
     show-player-suffix: false
     discord-username-format: "%prefix%%player%"
 
   server-logging:
-    enabled: true
+    enabled: false
     # Leave empty to use discord.channels.logs. If neither is set, commands are not sent to Discord.
     logs-channel-id: ""
     log-server-events: true
@@ -73,8 +82,19 @@ features:
   verification:
     enabled: true
     one-time-only: false
-    kick-after-minutes: 0
+    # Only linked players can join. Others get a code on the disconnect screen and enter it in
+    # Discord with /link. Operators and the players listed below can always join.
+    require-link-to-join: false
+    # Role ID (preferred) or name a player's Discord account needs to join, "" for none
+    required-role: ""
+    bypass-players: []
+    # Let everyone in while the bot is not connected. When off, only linked players can join then,
+    # or nobody if a role is required.
+    allow-when-discord-offline: false
+    # Softer than require-link-to-join: remind unlinked players in chat and kick them after some
+    # minutes (0 = only remind)
     whitelist-mode: false
+    kick-after-minutes: 0
     # Role ID (preferred) or role name granted when a player verifies
     verified-role: "Verified"
     verified-group: "verified"
@@ -90,20 +110,24 @@ features:
     # Lockout duration (seconds) once max-verify-attempts is reached
     verify-lockout-seconds: 300
 
+  # A few commands (!restart, !stop, !kick, !tps, !list) for staff with one Discord role, without
+  # giving them the full console.
   server-control:
-    enabled: true
+    enabled: false
     allowed-commands:
       restart: true
       stop: true
       kick: true
       tps: true
       list: true
+    # Channel ID (preferred) or name. Can be the same channel as bot-console.
+    channel: "bot-console"
     require-role: true
     # Role ID (preferred) or role name allowed to use server control commands
     control-role: "Server Admin"
 
   admin-alerts:
-    enabled: true
+    enabled: false
     tps-threshold: 15.0
     ram-threshold: 90
     check-interval: 30
@@ -111,7 +135,7 @@ features:
     alert-channel: "admin-alerts"
 
   tickets:
-    enabled: true
+    enabled: false
     ticket-category: "Support Tickets"
     # Channel where the ticket panel lives (name or channel ID)
     ticket-panel-channel: "ticket-logs"
@@ -127,7 +151,12 @@ features:
     player-close: true
     # Save transcripts to disk/database and upload them to the transcript channel
     save-transcript: true
-    # Seconds to wait before deleting a closed ticket channel (0 = keep the channel)
+    # Ask "are you sure?" after pressing the close button
+    close-confirmation: true
+    # Show staff answers to the player in Minecraft, who can answer with /support reply
+    in-game-replies: true
+    # Seconds to wait before deleting a closed ticket channel (0 = keep the channel). The ticket
+    # can be reopened as long as the channel exists.
     close-delete-delay-seconds: 10
     # Seconds a user must wait between creating tickets (0 = no cooldown)
     creation-cooldown-seconds: 60
@@ -280,7 +309,7 @@ features:
     #      - report
 
   moderation:
-    enabled: true
+    enabled: false
     sync-bans: true
     # Sync Minecraft kicks/mutes to Discord and Discord timeouts/mutes to Minecraft chat
     sync-kicks: false
@@ -317,13 +346,13 @@ features:
       - "regex:\\b(f+u+c+k+)\\b"
 
   bot-console:
-    enabled: true
-    command-prefix: "!"
-    allow-dm: false
+    enabled: false
+    # Channel ID (preferred) or name. Everything the console prints is posted here, and
+    # messages from people in adminIDs run as console commands.
     console-channel: "bot-console"
 
   announcements:
-    enabled: true
+    enabled: false
     default-channel: "announcements"
     show-title: true
     send-to-discord: false
@@ -427,7 +456,7 @@ features:
         label: "🏆 Advancements"
 
   welcome-dm:
-    enabled: true
+    enabled: false
     first-join-only: true
     verified-only: true
     plain-message: "Welcome, %player%! Your Discord account is linked."
@@ -447,13 +476,13 @@ features:
         - "Need help?|Use /support in-game|false"
 
   server-status:
-    enabled: true
+    enabled: false
     channel-id: ""
     update-interval: 60
     message-id: ""
 
   leaderboard:
-    enabled: true
+    enabled: false
     channel-id: ""
     message-id: ""
     update-interval: 300
@@ -462,7 +491,7 @@ features:
     custom-thumbnail: ""
 
   activity-roles:
-    enabled: true
+    enabled: false
     sync-interval: 300
     remove-old-roles: true
     announce-promotion: true
@@ -494,7 +523,7 @@ features:
         color: "&d"
 
   voice-channels:
-    enabled: true
+    enabled: false
     enable-status-channel: true
     status-channel-id: ""
     status-channel-format: "📊 Players: %online%/%max%"
@@ -507,7 +536,7 @@ features:
     user-limit: 0
 
   economy-bridge:
-    enabled: true
+    enabled: false
     currency-symbol: "$"
     currency-name: "coins"
     top-players: 10
@@ -517,12 +546,12 @@ features:
     transfer-tax: 0.0
 
   server-ip:
-    enabled: true
+    enabled: false
     # Channel name where /ip set posts the rendered address card
     image-channel: "general"
 
   whitelist:
-    enabled: true
+    enabled: false
     whitelist-channel: "whitelist"
     # Role ID (preferred) or role name allowed to manage whitelist requests
     support-role: "Support"
@@ -534,7 +563,7 @@ features:
   # Post a menu with /rolemenu post <id> in Discord.
   # Each option's "role" accepts a role ID (preferred) or role name.
   role-menus:
-    enabled: true
+    enabled: false
     panels:
       colors:
         channel: "roles"
@@ -554,7 +583,7 @@ features:
             role: "Blue"
 
   booster-perks:
-    enabled: true
+    enabled: false
     permission-group: "booster"
     sync-interval: 300
     use-native-detection: true
@@ -573,20 +602,17 @@ discord:
   # Gateway intents. The privileged ones must also be enabled in the Discord
   # Developer Portal (Bot tab) or the bot fails with error 4014:
   #   members         - member lookups, role sync, member chunking (Server Members Intent)
-  #   presences       - native booster detection via member.isBoosting (Presence Intent)
+  #   presences       - only for the %xdiscord_guild_online% placeholder (Presence Intent)
   #   message-content - reading normal message text from Discord (Message Content Intent)
   # Turn off the intents you do not need, then restart the server.
   intents:
     members: true
-    presences: true
+    presences: false
     message-content: true
   activity:
     type: "PLAYING"
     text: "with %players%/%max% players"
     status: "ONLINE"
-  commands:
-    use-slash-commands: true
-    legacy-prefix: "!"
   text-command-prefix: "!"
   channels:
     welcome: ""
@@ -658,21 +684,19 @@ integrations:
     enabled: false
     amount: 100.0
 
-  # Mirror LuckPerms primary groups onto Discord roles
+  # Keep LuckPerms groups and Discord roles the same for linked players
   luckperms-role-sync:
     enabled: false
+    # minecraft-to-discord, discord-to-minecraft or both. With "both", Minecraft decides when a
+    # player joins. Everyone who can give these roles in Discord can then give the Minecraft rank.
+    direction: "minecraft-to-discord"
+    # LuckPerms group: Discord role ID (preferred) or name
     mappings:
       vip: "VIP"
       moderator: "Moderator"
       default: "Member"
 
 advanced:
-  thread-pool-size: 4
-  cache:
-    user-ttl: 60
-    max-size: 1000
-  rate-limit:
-    commands-per-minute: 10
   metrics:
     enabled: true
     # bStats plugin ID (https://bstats.org/plugin/bukkit/XDiscordUltimate/34781)
@@ -681,6 +705,3 @@ advanced:
 discord-console:
   enabled: true
   channel-id: ""
-  allowed-roles:
-    - "Admin"
-    - "Owner"

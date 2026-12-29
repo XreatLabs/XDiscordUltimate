@@ -8,16 +8,17 @@ Keys under `features.server-control`:
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `enabled` | `true` | Enables the module. |
+| `enabled` | `false` | Enables the module. |
 | `allowed-commands.restart` | `true` | Allow `restart`. |
 | `allowed-commands.stop` | `true` | Allow `stop`. |
 | `allowed-commands.kick` | `true` | Allow `kick <player> [reason]`. |
 | `allowed-commands.tps` | `true` | Allow `tps`. |
 | `allowed-commands.list` | `true` | Allow `list`. |
+| `channel` | `"bot-console"` | Control channel, ID (preferred) or name. |
 | `require-role` | `true` | Require the control role in addition to admin IDs. |
-| `control-role` | `"Server Admin"` | Role name checked when `require-role` is true. |
+| `control-role` | `"Server Admin"` | Role ID or name checked when `require-role` is true. |
 
-Control channel resolution: `features.server-control.channel`, then `features.server-control.server-control-channel`, then the hardcoded default `bot-console`. The shipped config does not set either key, so the default channel name applies.
+When the control channel is also the chat bridge channel, messages need the `!` or `/` prefix; other messages are treated as chat.
 
 ## Usage
 
@@ -43,7 +44,7 @@ None in plugin.yml; access is enforced through `adminIDs` and the control role.
 
 ## Notes
 
-- The default control channel is shared with the Bot Console module (`bot-console`); set a dedicated channel if you want them separate.
+- The default control channel is shared with the Bot Console module (`bot-console`); trusted admins are answered by Bot Console there, everyone else with the control role by Server Control. Set a dedicated channel if you want them separate.
 - Disallowed commands receive an error reply in the channel.
 - Each action is checked against its own `allowed-commands` toggle, so individual commands can be disabled.
 - The server console runs the resulting commands, so the bot needs the same rights the console has.

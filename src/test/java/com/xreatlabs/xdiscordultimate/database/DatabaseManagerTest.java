@@ -103,7 +103,7 @@ class DatabaseManagerTest {
     void startsTwiceOnTheSameDatabase(String type) throws Exception {
         openEmpty(type);
         DatabaseManager second = open(type);
-        assertEquals(2, count(second, "SELECT version_value FROM schema_versions"));
+        assertEquals(3, count(second, "SELECT version_value FROM schema_versions"));
     }
 
     @ParameterizedTest
@@ -136,6 +136,38 @@ class DatabaseManagerTest {
         assertEquals(1, database.getOpenTicketsCount(player).get());
         assertTrue(database.closeTicket(ticket).get());
         assertEquals(0, database.getOpenTicketsCount(player).get());
+    }
+
+    @ParameterizedTest
+    @MethodSource("databases")
+    void countsTicketsPerStaffMember(String type) throws Exception {
+        DatabaseManager database = openEmpty(type);
+        UUID player = UUID.randomUUID();
+        int first = database.createTicket(player, "a").get();
+        int second = database.createTicket(player, "b").get();
+        int third = database.createTicket(player, "c").get();
+        assertTrue(database.closeTicket(first, "9", 60).get());
+        assertTrue(database.closeTicket(second, "9", -1).get());
+        assertTrue(database.closeTicket(third, "8", -1).get());
+        assertTrue(database.rateTicket(first, 4).get());
+
+        for (int days : new int[]{0, 7}) {
+            java.util.List<DatabaseManager.TicketStaffStats> stats = database.getTicketStaffStats(days).get();
+            assertEquals(2, stats.size());
+            assertEquals("9", stats.get(0).discordId);
+            assertEquals(2, stats.get(0).tickets);
+            assertEquals(4, stats.get(0).rating);
+            assertEquals(60, stats.get(0).firstResponseSeconds);
+            assertEquals(-1, stats.get(1).firstResponseSeconds);
+        }
+
+        assertTrue(database.reopenTicket(first).get());
+        assertEquals(1, database.getOpenTicketsCount(player).get());
+        assertEquals(1, database.getTicketStaffStats(0).get().get(0).tickets);
+
+        database.saveTicketMessages(second, java.util.List.of("one", "two")).get();
+        database.saveTicketMessages(second, java.util.List.of("three")).get();
+        assertEquals(1, count(database, "SELECT COUNT(*) FROM ticket_messages"));
     }
 
     @ParameterizedTest
@@ -226,7 +258,7 @@ class DatabaseManagerTest {
         assertNull(query(database, "SELECT last_seen FROM player_stats"));
         assertTrue(database.createReport(player, player, "test").get() > 0);
         assertTrue(database.addTicketMessage(database.createTicket(player, "x").get(), null, "DISCORD", "hi").get());
-        assertEquals(2, count(database, "SELECT version_value FROM schema_versions"));
+        assertEquals(3, count(database, "SELECT version_value FROM schema_versions"));
     }
 
     @Test

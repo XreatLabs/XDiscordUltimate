@@ -106,7 +106,7 @@ help:
   stats: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/stats [player] &8- &7Voir statistiques'
   report: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/report <player> <reason> &8- &7Signaler joueur'
   must-verify: <gradient:#FFAA00:#FF5555>Vérification Requise!</gradient> &7Vous devez vérifier votre compte Discord pour signaler des joueurs. Utilisez &e/verify &7dans Discord.
-  help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/help &8- &7Afficher ce menu'
+  help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/discordhelp &8- &7Afficher ce menu'
 commands:
   verify: Liez votre compte Discord avec Minecraft
   support: Créez un ticket de support pour l'aide du staff
