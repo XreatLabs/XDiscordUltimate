@@ -94,7 +94,7 @@ public class XDiscordCommand implements CommandExecutor, TabCompleter {
                 break;
 
             default:
-                plugin.getMessageManager().sendError(sender, "Unknown subcommand: " + subCommand);
+                plugin.getMessageManager().sendMessage(sender, "errors.unknown-subcommand", "%sub%", subCommand);
                 showHelp(sender);
                 break;
         }
@@ -293,14 +293,15 @@ public class XDiscordCommand implements CommandExecutor, TabCompleter {
         }
 
         String targetName = args[1];
-        org.bukkit.OfflinePlayer target = plugin.getServer().getOfflinePlayer(targetName);
-        boolean removed = module.unlink(target.getUniqueId());
-
-        if (removed) {
-            plugin.getMessageManager().sendSuccess(sender, "Unlinked " + targetName + " from Discord");
-        } else {
-            plugin.getMessageManager().sendError(sender, targetName + " is not linked to Discord (or unlink failed)");
-        }
+        // Both looking up the name and the database can take a moment
+        com.xreatlabs.xdiscordultimate.utils.SchedulerCompat.runTaskAsync(plugin, () -> {
+            org.bukkit.OfflinePlayer target = plugin.getServer().getOfflinePlayer(targetName);
+            if (module.unlink(target.getUniqueId())) {
+                plugin.getMessageManager().sendSuccess(sender, "Unlinked " + targetName + " from Discord");
+            } else {
+                plugin.getMessageManager().sendError(sender, targetName + " is not linked to Discord (or unlink failed)");
+            }
+        });
     }
 
     private void handleExport(CommandSender sender, String[] args) {

@@ -439,15 +439,35 @@ public class DatabaseManager {
 
     public CompletableFuture<Boolean> linkAccount(UUID minecraftUuid, String discordId,
                                                   String minecraftName, String discordName) {
+        return linkAccount(minecraftUuid, discordId, minecraftName, discordName, (player, discord) -> { });
+    }
+
+    /**
+     * @param displaced called for every other link that ended, because one of its accounts is now linked to another one
+     */
+    public CompletableFuture<Boolean> linkAccount(UUID minecraftUuid, String discordId, String minecraftName,
+                                                  String discordName, java.util.function.BiConsumer<UUID, String> displaced) {
         return executeAsync(() -> {
+            Map<UUID, String> old = new java.util.LinkedHashMap<>();
             // Either account may already be linked to someone else, so remove both old links first
             try (Connection conn = getConnection()) {
                 conn.setAutoCommit(false);
-                try (PreparedStatement delete = conn.prepareStatement(
+                try (PreparedStatement select = conn.prepareStatement(
+                         "SELECT minecraft_uuid, discord_id FROM verified_users WHERE minecraft_uuid = ? OR discord_id = ?");
+                     PreparedStatement delete = conn.prepareStatement(
                          "DELETE FROM verified_users WHERE minecraft_uuid = ? OR discord_id = ?");
                      PreparedStatement insert = conn.prepareStatement(
                          "INSERT INTO verified_users (minecraft_uuid, discord_id, minecraft_name, discord_name) " +
                          "VALUES (?, ?, ?, ?)")) {
+
+                    select.setString(1, minecraftUuid.toString());
+                    select.setString(2, discordId);
+                    try (ResultSet rs = select.executeQuery()) {
+                        while (rs.next()) {
+                            UUID player = UUID.fromString(rs.getString(1));
+                            if (!player.equals(minecraftUuid) || !discordId.equals(rs.getString(2))) old.put(player, rs.getString(2));
+                        }
+                    }
 
                     delete.setString(1, minecraftUuid.toString());
                     delete.setString(2, discordId);
@@ -461,6 +481,7 @@ public class DatabaseManager {
 
                     conn.commit();
                     links.link(minecraftUuid, discordId);
+                    old.forEach(displaced);
                     return linked;
                 } catch (SQLException e) {
                     conn.rollback();

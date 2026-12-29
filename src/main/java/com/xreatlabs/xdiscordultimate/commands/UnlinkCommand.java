@@ -39,12 +39,13 @@ public class UnlinkCommand implements CommandExecutor {
             return true;
         }
 
-        boolean removed = verificationModule.unlink(player.getUniqueId());
-        if (removed) {
-            plugin.getMessageManager().sendMessage(player, "verification.unlink-success");
-        } else {
-            plugin.getMessageManager().sendError(player, "verification.verification-failed");
-        }
+        com.xreatlabs.xdiscordultimate.utils.SchedulerCompat.runTaskAsync(plugin, () -> {
+            if (verificationModule.unlink(player.getUniqueId())) {
+                plugin.getMessageManager().sendMessage(player, "verification.unlink-success");
+            } else {
+                plugin.getMessageManager().sendError(player, "verification.verification-failed");
+            }
+        });
         return true;
     }
 }

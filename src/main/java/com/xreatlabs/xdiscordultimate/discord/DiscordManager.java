@@ -392,6 +392,16 @@ public class DiscordManager {
         return channel.getId().equals(idOrName) || channel.getName().equalsIgnoreCase(idOrName);
     }
 
+    /** Like {@link #findTextChannel}, but also finds announcement channels. */
+    public net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel findMessageChannel(String idOrName) {
+        TextChannel text = findTextChannel(idOrName);
+        Guild guild = getMainGuild();
+        if (text != null || guild == null || idOrName == null || idOrName.trim().isEmpty()) return text;
+        String value = idOrName.trim();
+        if (value.matches("\\d{17,19}")) return guild.getNewsChannelById(value);
+        return guild.getNewsChannelsByName(value, true).stream().findFirst().orElse(null);
+    }
+
     /**
      * Find a text channel in the main server by ID or by name.
      */

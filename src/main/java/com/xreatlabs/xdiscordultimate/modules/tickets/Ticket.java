@@ -17,7 +17,7 @@ class Ticket {
     final String minecraftName;
     String subject;
     String description;
-    final String channelId;
+    String channelId;
     String welcomeMessageId;
     final List<Button> welcomeButtons;
     long createdAt;

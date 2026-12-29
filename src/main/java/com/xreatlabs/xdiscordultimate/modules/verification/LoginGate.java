@@ -39,6 +39,10 @@ class LoginGate implements Listener {
         requiredRole = config.getString("required-role", "").trim();
         allowWhenOffline = config.getBoolean("allow-when-discord-offline", false);
         bypass = config.getStringList("bypass-players");
+        if (isActive() && !Bukkit.getOnlineMode()) {
+            plugin.getLogger().warning("This server runs in offline mode. If no proxy in online mode is in front of it, anybody can"
+                + " join with the name of a player who is not linked yet and link that name to their own Discord account.");
+        }
     }
 
     boolean isActive() {
@@ -92,13 +96,8 @@ class LoginGate implements Listener {
                     : message("login-discord-offline", Map.of());
             }
         }
-        boolean hasRole = hasRole(member, requiredRole);
+        boolean hasRole = com.xreatlabs.xdiscordultimate.utils.DiscordRoles.hasAny(member, requiredRole);
         return hasRole ? null : message("login-role-required", Map.of("%role%", roleName(guild), "%invite%", invite()));
-    }
-
-    static boolean hasRole(Member member, String idOrName) {
-        return member.getRoles().stream()
-            .anyMatch(role -> role.getId().equals(idOrName) || role.getName().equalsIgnoreCase(idOrName));
     }
 
     private String roleName(Guild guild) {

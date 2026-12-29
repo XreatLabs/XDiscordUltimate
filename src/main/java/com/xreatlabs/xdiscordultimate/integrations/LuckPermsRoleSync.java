@@ -1,5 +1,13 @@
 package com.xreatlabs.xdiscordultimate.integrations;
 
+import java.util.ArrayList;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CompletableFuture;
+import net.dv8tion.jda.api.requests.ErrorResponse;
+import net.dv8tion.jda.api.exceptions.PermissionException;
+import net.dv8tion.jda.api.exceptions.ErrorHandler;
+import com.xreatlabs.xdiscordultimate.utils.DiscordRoles;
+import com.xreatlabs.xdiscordultimate.database.LinkCache;
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
 import com.xreatlabs.xdiscordultimate.events.PlayerUnlinkedEvent;
 import com.xreatlabs.xdiscordultimate.events.PlayerVerifiedEvent;
@@ -47,6 +55,9 @@ public final class LuckPermsRoleSync extends ListenerAdapter implements Listener
     private final boolean toDiscord;
     private final boolean toMinecraft;
     private final LinkListener linkListener = new LinkListener();
+    /** Players whose groups are being changed to match Discord, with the number of running changes. */
+    private final Map<UUID, Integer> pending = new ConcurrentHashMap<>();
+    private final Set<String> warned = ConcurrentHashMap.newKeySet();
     private EventSubscription<UserDataRecalculateEvent> subscription;
 
     private LuckPermsRoleSync(XDiscordUltimate plugin, LuckPerms luckPerms, Map<String, String> mappings, String direction) {
@@ -82,7 +93,7 @@ public final class LuckPermsRoleSync extends ListenerAdapter implements Listener
         LuckPermsRoleSync sync = new LuckPermsRoleSync(plugin, (LuckPerms) raw, mappings, direction);
         try {
             sync.subscription = sync.luckPerms.getEventBus()
-                .subscribe(plugin, UserDataRecalculateEvent.class, event -> sync.syncToDiscord(event.getUser()));
+                .subscribe(plugin, UserDataRecalculateEvent.class, event -> sync.groupsChanged(event.getUser()));
         } catch (Throwable e) {
             plugin.getLogger().warning("Could not subscribe to LuckPerms events: " + e.getMessage());
             return null;
@@ -121,10 +132,12 @@ public final class LuckPermsRoleSync extends ListenerAdapter implements Listener
 
         @SuppressWarnings("unused") // called by XDiscordEventBus
         public void onUnlink(PlayerUnlinkedEvent event) {
-            Member member = member(event.getDiscordId());
+            // An account that was linked to another one in the meantime follows the new link
+            LinkCache links = plugin.getDatabaseManager().links();
+            Member member = links.player(event.getDiscordId()) == null ? member(event.getDiscordId()) : null;
             // Roles that came from Minecraft ranks belong to the link
             if (toDiscord && member != null) applyRoles(member, Set.of());
-            if (!toDiscord) applyGroups(event.getPlayerUuid(), mappings.keySet(), Set.of());
+            if (!toDiscord && links.discordId(event.getPlayerUuid()) == null) applyGroups(event.getPlayerUuid(), mappings.keySet(), Set.of());
         }
     }
 
@@ -134,9 +147,23 @@ public final class LuckPermsRoleSync extends ListenerAdapter implements Listener
         if (toDiscord) {
             luckPerms.getUserManager().loadUser(player).thenAccept(this::syncToDiscord);
         } else {
-            Member member = member(discordId);
-            if (member != null) applyGroups(player, mappings.keySet(), roleKeys(member.getRoles()));
+            Guild guild = guild();
+            if (guild == null) return;
+            Member cached = guild.getMemberById(discordId);
+            if (cached != null) {
+                applyAllGroups(player, guild, cached.getRoles());
+                return;
+            }
+            guild.retrieveMemberById(discordId).queue(member -> applyAllGroups(player, guild, member.getRoles()),
+                new ErrorHandler(error -> plugin.getLogger().warning("Role sync: could not read the roles of Discord user "
+                    + discordId + ": " + error.getMessage()))
+                    .handle(ErrorResponse.UNKNOWN_MEMBER, left -> applyAllGroups(player, guild, List.of())));
         }
+    }
+
+    private void applyAllGroups(UUID player, Guild guild, Collection<Role> roles) {
+        Map<String, String> roleIds = roleIds(guild);
+        applyGroups(player, roleIds.keySet(), groupsFor(roleIds, ids(roles)));
     }
 
     @Override
@@ -152,19 +179,25 @@ public final class LuckPermsRoleSync extends ListenerAdapter implements Listener
     @Override
     public void onGuildMemberRemove(GuildMemberRemoveEvent event) {
         UUID player = plugin.getDatabaseManager().links().player(event.getUser().getId());
-        if (toMinecraft && player != null && isMainGuild(event.getGuild())) applyGroups(player, mappings.keySet(), Set.of());
+        if (toMinecraft && player != null && isMainGuild(event.getGuild())) applyAllGroups(player, event.getGuild(), List.of());
     }
 
     private void rolesChanged(Member member, List<Role> changed) {
         if (!toMinecraft || !isMainGuild(member.getGuild())) return;
         UUID player = plugin.getDatabaseManager().links().player(member.getId());
         // Only look at the changed roles: others may still be on their way from Minecraft to Discord
-        Set<String> affected = groupsFor(mappings, roleKeys(changed));
+        Map<String, String> roleIds = roleIds(member.getGuild());
+        Set<String> affected = groupsFor(roleIds, ids(changed));
         if (player == null || affected.isEmpty()) return;
-        applyGroups(player, affected, roleKeys(member.getRoles()));
+        applyGroups(player, affected, groupsFor(roleIds, ids(member.getRoles())));
     }
 
     // ---- Minecraft to Discord ----
+
+    private void groupsChanged(User user) {
+        // Loading a player also ends here, with the groups from before the change that came from Discord
+        if (!pending.containsKey(user.getUniqueId())) syncToDiscord(user);
+    }
 
     private void syncToDiscord(User user) {
         if (!toDiscord) return;
@@ -186,7 +219,7 @@ public final class LuckPermsRoleSync extends ListenerAdapter implements Listener
         Set<Role> wanted = new HashSet<>();
         Set<Role> mapped = new HashSet<>();
         mappings.forEach((group, spec) -> {
-            Role role = resolveRole(member.getGuild(), spec);
+            Role role = role(member.getGuild(), spec);
             if (role == null) return;
             mapped.add(role);
             if (groups.contains(group)) wanted.add(role);
@@ -195,18 +228,27 @@ public final class LuckPermsRoleSync extends ListenerAdapter implements Listener
             boolean has = member.getRoles().contains(role);
             if (wanted.contains(role) == has) continue;
             String action = has ? "removed " + role.getName() + " from " : "gave " + role.getName() + " to ";
-            (has ? member.getGuild().removeRoleFromMember(member, role) : member.getGuild().addRoleToMember(member, role))
-                .queue(success -> plugin.getLogger().info("Role sync: " + action + member.getUser().getName()),
-                    error -> plugin.getLogger().warning("Role sync: could not change " + role.getName() + " for "
-                        + member.getUser().getName() + ": " + error.getMessage()));
+            try {
+                (has ? member.getGuild().removeRoleFromMember(member, role) : member.getGuild().addRoleToMember(member, role))
+                    .queue(success -> plugin.getLogger().info("Role sync: " + action + member.getUser().getName()),
+                        error -> roleFailed(role, member, error));
+            } catch (PermissionException e) { // One role above the bot must not stop the others
+                roleFailed(role, member, e);
+            }
         }
+    }
+
+    private void roleFailed(Role role, Member member, Throwable error) {
+        plugin.getLogger().warning("Role sync: could not change " + role.getName() + " for " + member.getUser().getName()
+            + ": " + error.getMessage() + ". The bot needs Manage Roles, and its own role has to be above this one.");
     }
 
     // ---- Discord to Minecraft ----
 
-    private void applyGroups(UUID player, Set<String> affected, Set<String> roleKeys) {
-        Set<String> wanted = groupsFor(mappings, roleKeys);
-        luckPerms.getUserManager().loadUser(player).thenAccept(user -> {
+    private void applyGroups(UUID player, Set<String> affected, Set<String> wanted) {
+        pending.merge(player, 1, Integer::sum);
+        luckPerms.getUserManager().loadUser(player).thenCompose(user -> {
+            List<CompletableFuture<Void>> changes = new ArrayList<>();
             Set<String> current = new HashSet<>();
             for (InheritanceNode node : user.getNodes(NodeType.INHERITANCE)) {
                 if (node.getValue()) current.add(node.getGroupName().toLowerCase(Locale.ROOT));
@@ -215,31 +257,46 @@ public final class LuckPermsRoleSync extends ListenerAdapter implements Listener
                 // Everyone is in the default group
                 if (group.equals(DEFAULT_GROUP) || wanted.contains(group) == current.contains(group)) continue;
                 boolean add = wanted.contains(group);
-                (add ? LuckPermsBridge.addToGroup(luckPerms, player, group)
+                changes.add((add ? LuckPermsBridge.addToGroup(luckPerms, player, group)
                     : LuckPermsBridge.removeFromGroup(luckPerms, player, group))
                     .whenComplete((done, failure) -> {
                         String action = add ? "add " + player + " to group " + group : "remove " + player + " from group " + group;
                         if (failure == null) plugin.getLogger().info("Role sync: " + action);
                         else plugin.getLogger().warning("Role sync: could not " + action + ": " + failure.getMessage());
-                    });
+                    }));
+            }
+            return CompletableFuture.allOf(changes.toArray(new CompletableFuture[0])).thenApply(done -> !changes.isEmpty());
+        }).whenComplete((changed, failure) -> {
+            boolean last = pending.compute(player, (key, count) -> count == null || count <= 1 ? null : count - 1) == null;
+            if (failure != null) {
+                plugin.getLogger().warning("Role sync: could not change the groups of " + player + ": " + failure.getMessage());
+            } else if (last && changed && toDiscord) {
+                // Changes made in Minecraft in the meantime were skipped
+                luckPerms.getUserManager().loadUser(player).thenAccept(this::syncToDiscord);
             }
         });
     }
 
-    /** IDs and lower case names of roles, since a mapping can use either. */
-    private static Set<String> roleKeys(Collection<Role> roles) {
-        Set<String> keys = new HashSet<>();
-        for (Role role : roles) {
-            keys.add(role.getId());
-            keys.add(role.getName().toLowerCase(Locale.ROOT));
-        }
-        return keys;
+    private static Set<String> ids(Collection<Role> roles) {
+        Set<String> ids = new HashSet<>();
+        for (Role role : roles) ids.add(role.getId());
+        return ids;
     }
 
-    static Set<String> groupsFor(Map<String, String> mappings, Set<String> roleKeys) {
+    /** The groups with the ID of their role. Groups without a usable role are left out and never changed. */
+    private Map<String, String> roleIds(Guild guild) {
+        Map<String, String> ids = new HashMap<>();
+        mappings.forEach((group, spec) -> {
+            Role role = role(guild, spec);
+            if (role != null) ids.put(group, role.getId());
+        });
+        return ids;
+    }
+
+    static Set<String> groupsFor(Map<String, String> roleIds, Set<String> memberRoleIds) {
         Set<String> groups = new HashSet<>();
-        mappings.forEach((group, role) -> {
-            if (roleKeys.contains(role.toLowerCase(Locale.ROOT))) groups.add(group);
+        roleIds.forEach((group, role) -> {
+            if (memberRoleIds.contains(role)) groups.add(group);
         });
         return groups;
     }
@@ -250,17 +307,23 @@ public final class LuckPermsRoleSync extends ListenerAdapter implements Listener
         return guild.equals(plugin.getDiscordManager().getMainGuild());
     }
 
-    private Member member(String discordId) {
+    private Guild guild() {
         if (plugin.getDiscordManager() == null || !plugin.getDiscordManager().isReady()) return null;
-        Guild guild = plugin.getDiscordManager().getMainGuild();
+        return plugin.getDiscordManager().getMainGuild();
+    }
+
+    private Member member(String discordId) {
+        Guild guild = guild();
         return guild == null ? null : guild.getMemberById(discordId);
     }
 
-    private static Role resolveRole(Guild guild, String spec) {
-        if (spec.matches("\\d+")) {
-            Role byId = guild.getRoleById(spec);
-            if (byId != null) return byId;
+    private Role role(Guild guild, String spec) {
+        Role role = DiscordRoles.find(guild, spec);
+        if (role == null && warned.add(spec)) {
+            plugin.getLogger().warning("Role sync: " + (DiscordRoles.isAmbiguous(guild, spec)
+                ? "several Discord roles are named '" + spec + "'. Use the ID of the right one."
+                : "the Discord role '" + spec + "' does not exist.") + " Its group is not synced.");
         }
-        return guild.getRolesByName(spec, true).stream().findFirst().orElse(null);
+        return role;
     }
 }

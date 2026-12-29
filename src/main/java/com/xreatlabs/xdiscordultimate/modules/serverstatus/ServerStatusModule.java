@@ -119,7 +119,8 @@ public class ServerStatusModule extends Module {
         }
 
         EmbedBuilder embed = buildStatusEmbed();
-        byte[] graph = drawGraph();
+        byte[] graph = channel.getGuild().getSelfMember().hasPermission(channel,
+            net.dv8tion.jda.api.Permission.MESSAGE_ATTACH_FILES) ? drawGraph() : null;
         if (graph != null) embed.setImage("attachment://" + GRAPH);
         List<FileUpload> files = graph == null ? Collections.emptyList()
             : Collections.singletonList(FileUpload.fromData(graph, GRAPH));
@@ -158,7 +159,7 @@ public class ServerStatusModule extends Module {
             history.add(now, Vanish.visiblePlayers().size());
             return Charts.playersOverTime(history.samples(), now, PlayerHistory.STEP * 3 + updateInterval * 1000L,
                 java.time.ZoneId.systemDefault());
-        } catch (Exception | LinkageError e) {
+        } catch (Exception | LinkageError | InternalError e) { // Without fonts Java throws an InternalError
             graphFailed = true;
             warning("Could not draw the player graph, showing the status without it: " + e);
             return null;
@@ -173,8 +174,13 @@ public class ServerStatusModule extends Module {
         if (channel == null) return;
         if (updateTask != null) updateTask.cancel();
 
+        Map<String, String> values = new LinkedHashMap<>();
+        for (String name : NAMES.keySet()) values.put(name, "-");
+        values.put("players", "0/" + Bukkit.getMaxPlayers());
+        values.put("version", Bukkit.getVersion().split("-")[0]);
+        values.put("status", "Offline");
         EmbedBuilder embed = new EmbedBuilder()
-            .setTitle(limit(config.getString("title", "Server Status"), 256))
+            .setTitle(title(values))
             .setColor(EmbedUtils.BRAND_SECONDARY)
             .setDescription("🔴 **Offline** since <t:" + Instant.now().getEpochSecond() + ":R>");
         plugin.getEmbedUtils().applyStyle("server-status", embed);
@@ -204,7 +210,7 @@ public class ServerStatusModule extends Module {
         values.put("status", health);
 
         EmbedBuilder embed = new EmbedBuilder()
-            .setTitle(limit(fill(config.getString("title", "Server Status"), values), 256))
+            .setTitle(title(values))
             .setColor(plugin.getEmbedUtils().parseColor(config.getString("color", ""), statusColor))
             .setTimestamp(Instant.now())
             .setFooter(limit(fill(config.getString("footer", "Last updated"), values), 2048));
@@ -227,6 +233,12 @@ public class ServerStatusModule extends Module {
         }
         plugin.getEmbedUtils().applyStyle("server-status", embed);
         return embed;
+    }
+
+    /** Null when the title is empty, because Discord does not accept an empty one. */
+    private String title(Map<String, String> values) {
+        String title = fill(config.getString("title", "Server Status"), values).trim();
+        return title.isEmpty() ? null : limit(title, 256);
     }
 
     private static String fill(String text, Map<String, String> values) {

@@ -110,8 +110,8 @@ public class HelpGUI implements Listener {
             "",
             "&e➤ Click for info"));
         
-        openGUIs.put(player.getUniqueId(), "main");
         player.openInventory(inv);
+        openGUIs.put(player.getUniqueId(), "main");
     }
     
     public void openDiscordHelp(Player player) {
@@ -155,8 +155,8 @@ public class HelpGUI implements Listener {
             "&a✓ &7Real-time notifications",
             "&a✓ &7Cross-platform chat"));
         
-        openGUIs.put(player.getUniqueId(), "discord");
         player.openInventory(inv);
+        openGUIs.put(player.getUniqueId(), "discord");
     }
     
     public void openModerationHelp(Player player) {
@@ -207,8 +207,8 @@ public class HelpGUI implements Listener {
             "",
             "&7Don't report minor issues"));
 
-        openGUIs.put(player.getUniqueId(), "moderation");
         player.openInventory(inv);
+        openGUIs.put(player.getUniqueId(), "moderation");
     }
 
     public void openSupportHelp(Player player) {
@@ -259,8 +259,8 @@ public class HelpGUI implements Listener {
             "",
             "&7For urgent issues, contact staff"));
 
-        openGUIs.put(player.getUniqueId(), "support");
         player.openInventory(inv);
+        openGUIs.put(player.getUniqueId(), "support");
     }
 
     public void openAdminHelp(Player player) {
@@ -327,8 +327,8 @@ public class HelpGUI implements Listener {
             "&8▸ &7Rate limiting",
             "&8▸ &7Audit trails"));
 
-        openGUIs.put(player.getUniqueId(), "admin");
         player.openInventory(inv);
+        openGUIs.put(player.getUniqueId(), "admin");
     }
 
     @EventHandler
@@ -371,6 +371,17 @@ public class HelpGUI implements Listener {
         }
     }
     
+    @EventHandler
+    public void onInventoryDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
+        if (openGUIs.containsKey(event.getWhoClicked().getUniqueId())) event.setCancelled(true);
+    }
+
+    // Opening a page closes the one before it, so the pages are registered after they are opened
+    @EventHandler
+    public void onInventoryClose(org.bukkit.event.inventory.InventoryCloseEvent event) {
+        openGUIs.remove(event.getPlayer().getUniqueId());
+    }
+
     private void showPluginInfo(Player player) {
         player.closeInventory();
         openGUIs.remove(player.getUniqueId());

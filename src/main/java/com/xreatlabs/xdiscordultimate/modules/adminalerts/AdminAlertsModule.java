@@ -1,5 +1,6 @@
 package com.xreatlabs.xdiscordultimate.modules.adminalerts;
 
+import com.xreatlabs.xdiscordultimate.utils.CommandLogFilter;
 import com.xreatlabs.xdiscordultimate.utils.ServerPerformance;
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
 import com.xreatlabs.xdiscordultimate.modules.Module;
@@ -186,7 +187,7 @@ public class AdminAlertsModule extends Module implements Listener {
         // Check if command is suspicious
         if (suspiciousCommands.contains(baseCommand)) {
             sendAlert(player.getName() + command, "Suspicious Command", 
-                "**" + player.getName() + "** executed: `/" + command + "`\n" +
+                "**" + player.getName() + "** executed: `/" + shown(command) + "`\n" +
                 "Location: " + formatLocation(player.getLocation()), 
                 alertColor);
         }
@@ -202,7 +203,7 @@ public class AdminAlertsModule extends Module implements Listener {
         // Check if command is suspicious
         if (suspiciousCommands.contains(baseCommand)) {
             sendAlert(command, "Console Command", 
-                "Console executed: `" + command + "`", 
+                "Console executed: `" + shown(command) + "`", 
                 warningColor);
         }
     }
@@ -267,12 +268,20 @@ public class AdminAlertsModule extends Module implements Listener {
         }, 20L * 60, 20L * checkSeconds);
     }
     
+    /** The command without passwords, private messages and IP addresses. */
+    private static String shown(String command) {
+        String text = CommandLogFilter.withoutAddresses(CommandLogFilter.redact(command)).replace('`', '\'');
+        return text.length() > 1000 ? text.substring(0, 1000) + "..." : text;
+    }
+
     /**
      * @param about what the alert is about. The same alert about the same thing waits for the cooldown.
      */
     private void sendAlert(String about, String title, String message, Color color) {
+        // An alert that cannot be sent must not hold back the next one
+        if (plugin.getDiscordManager() == null || !plugin.getDiscordManager().isReady()) return;
         int skipped = cooldown.trySend(title + "|" + about, System.currentTimeMillis());
-        if (skipped < 0 || plugin.getDiscordManager() == null || !plugin.getDiscordManager().isReady()) return;
+        if (skipped < 0) return;
 
         net.dv8tion.jda.api.entities.MessageEmbed embed = new EmbedBuilder()
             .setColor(color)

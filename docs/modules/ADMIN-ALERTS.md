@@ -39,5 +39,5 @@ None. Visibility is controlled by who can see `alert-channel`.
 ## Notes
 
 - The alert channel can be a name or a numeric ID; alerts are skipped when the channel cannot be resolved.
-- IP addresses are never sent to Discord.
+- IP addresses are never shown in alerts, also not the ones in commands such as `/ban-ip`. Passwords and private messages are hidden too.
 - When the server does not report its TPS, no low-TPS alerts are sent.

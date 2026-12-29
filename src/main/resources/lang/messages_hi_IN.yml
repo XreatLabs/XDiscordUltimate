@@ -63,7 +63,7 @@ verification:
   login-unlinked: "&eआपका Discord खाता अनलिंक हो गया। नया कोड पाने के लिए फिर से जुड़ें।"
 tickets:
   created: '<gradient:#55FFFF:#5555FF>टिकट #%id%</gradient> &7बनाया गया! कर्मचारी जल्द ही मदद करेंगे।'
-  closed: '<gradient:#AAAAAA:#555555>टिकट #%id%</gradient> &7बंद कर दिया गया।'
+  closed: '<gradient:#AAAAAA:#555555>टिकट #%id%</gradient> &7बंद कर दिया गया। &8(&e%by%&8)'
   not-found: <gradient:#FF5555:#AA0000>नहीं मिला!</gradient> &7टिकट मौजूद नहीं है।
   max-tickets: <gradient:#FFAA00:#FF5555>सीमा पूरी!</gradient> &7अधिकतम खुले टिकट सीमा पूरी।
   created-hint: "&8• &7प्रकार: &e%type% &8• &7प्राथमिकता: &e%priority% &8• &7अपडेट के लिए Discord देखें।"
@@ -141,13 +141,11 @@ help:
   support: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/support <msg> &8- &7टिकट बनाएं'
   stats: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/stats [player] &8- &7आँकड़े देखें'
   report: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/report <player> <reason> &8- &7खिलाड़ी रिपोर्ट करें'
-  must-verify: <gradient:#FFAA00:#FF5555>सत्यापन आवश्यक!</gradient> &7खिलाड़ियों की रिपोर्ट करने के लिए आपको अपने Discord खाते को सत्यापित करना होगा। Discord में &e/verify &7 का उपयोग करें।
   help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/discordhelp &8- &7यह मेनू दिखाएं'
 commands:
   verify: अपने Discord खाते को Minecraft से लिंक करें
   support: कर्मचारी सहायता के लिए सहायता टिकट बनाएं
   report: Discord मॉडरेटर्स को खिलाड़ी की रिपोर्ट करें
-  must-verify: <gradient:#FFAA00:#FF5555>सत्यापन आवश्यक!</gradient> &7खिलाड़ियों की रिपोर्ट करने के लिए आपको अपने Discord खाते को सत्यापित करना होगा। Discord में &e/verify &7 का उपयोग करें।
   discord: Discord सर्वर आमंत्रण लिंक प्राप्त करें
   embed: Discord में कस्टम एम्बेड भेजें
   announce: Discord और गेम में घोषणा प्रसारित करें

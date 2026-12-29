@@ -275,6 +275,10 @@ public class VoiceChannelModule extends Module {
         info("Voice channel update task started (interval: " + updateInterval + "s)");
     }
 
+    private static final long RENAME_PAUSE = 5 * 60 * 1000L;
+    private volatile boolean renaming;
+    private volatile long lastRename;
+
     private void updateStatusChannel() {
         if (!enableStatusChannel || statusChannelId == null || statusChannelId.isEmpty()) {
             return;
@@ -302,11 +306,18 @@ public class VoiceChannelModule extends Module {
             .replace("%max%", String.valueOf(max))
             .replace("%tps%", tpsStr);
 
-        // Only update if name changed (to avoid rate limits)
-        if (!channel.getName().equals(newName)) {
+        // Discord allows two renames in ten minutes. More would wait in line and show old numbers for hours.
+        long now = System.currentTimeMillis();
+        if (!channel.getName().equals(newName) && !renaming && now - lastRename >= RENAME_PAUSE) {
+            renaming = true;
+            lastRename = now;
             channel.getManager().setName(newName).queue(
-                success -> debug("Updated status channel: " + newName),
+                success -> {
+                    renaming = false;
+                    debug("Updated status channel: " + newName);
+                },
                 error -> {
+                    renaming = false;
                     // Only warn on real failures; rate limits are noisy but expected at high update cadence
                     if (error.getMessage() != null && error.getMessage().toLowerCase().contains("rate limit")) {
                         debug("Status channel update rate-limited: " + error.getMessage());

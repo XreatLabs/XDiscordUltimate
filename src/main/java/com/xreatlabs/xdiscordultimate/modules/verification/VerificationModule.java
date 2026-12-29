@@ -455,7 +455,11 @@ public class VerificationModule extends Module {
      * Save a link and give everything that comes with it. The player does not have to be online.
      */
     private java.util.concurrent.CompletableFuture<Boolean> link(UUID uuid, String minecraftName, String discordId, String discordName) {
-        return plugin.getDatabaseManager().linkAccount(uuid, discordId, minecraftName, discordName).thenApply(success -> {
+        return plugin.getDatabaseManager().linkAccount(uuid, discordId, minecraftName, discordName, (oldPlayer, oldDiscordId) ->
+            SchedulerCompat.runTask(plugin, () -> {
+                info("The link between " + oldPlayer + " and Discord user " + oldDiscordId + " was replaced");
+                linkEnded(oldPlayer, oldDiscordId);
+            })).thenApply(success -> {
             if (success) {
                 // Run on main thread
                 SchedulerCompat.runTask(plugin, () -> {
@@ -760,7 +764,7 @@ public class VerificationModule extends Module {
      * Unlink a Minecraft account from Discord: removes the LuckPerms group,
      * the Discord verified role, the database row, and notifies the Discord user.
      * Works for both online players and offline (admin) unlinks.
-     * Returns true if a link existed and was removed.
+     * Returns true if a link existed and was removed. Waits for the database, so do not call it on the main thread.
      */
     public boolean unlink(UUID minecraftUuid) {
         if (minecraftUuid == null) return false;
@@ -771,16 +775,6 @@ public class VerificationModule extends Module {
             discordId = plugin.getDatabaseManager().getDiscordId(minecraftUuid).get();
         } catch (Exception e) {
             error("Failed to look up Discord id for unlink: " + e.getMessage());
-        }
-
-        // Remove LuckPerms group
-        if (plugin.getLuckPerms() != null && !verifiedGroup.isEmpty()) {
-            removeFromLuckPermsGroup(minecraftUuid, verifiedGroup);
-        }
-
-        // Remove Discord verified role
-        if (discordId != null) {
-            removeDiscordRole(discordId);
         }
 
         // Clear any in-memory state for this account
@@ -799,14 +793,31 @@ public class VerificationModule extends Module {
             error("Failed to unlink account from database: " + e.getMessage());
         }
 
-        // Notify the Discord user and fire an event so other modules can react
         if (discordId != null) {
             notifyDiscordUnlink(discordId);
-            XDiscordEventBus.publish(new PlayerUnlinkedEvent(minecraftUuid, discordId));
+            if (removed) linkEnded(minecraftUuid, discordId);
         }
 
+        info("Unlinked Minecraft UUID " + minecraftUuid + " (discordId=" + discordId + ", removed=" + removed + ")");
+        return removed;
+    }
+
+    /**
+     * Take back what came with a link. Call it after the link is gone from the database: an account
+     * that is already linked to another one keeps its group or role.
+     */
+    private void linkEnded(UUID minecraftUuid, String discordId) {
+        boolean playerIsLinked = plugin.getAdminUtils().getDiscordId(minecraftUuid) != null;
+        if (!playerIsLinked && plugin.getLuckPerms() != null && !verifiedGroup.isEmpty()) {
+            removeFromLuckPermsGroup(minecraftUuid, verifiedGroup);
+        }
+        if (plugin.getAdminUtils().getMinecraftUUID(discordId) == null) removeDiscordRole(discordId);
+
+        // Let other modules react
+        XDiscordEventBus.publish(new PlayerUnlinkedEvent(minecraftUuid, discordId));
+
         // They could not join again without a link either
-        if (removed && loginGate.isActive()) {
+        if (!playerIsLinked && loginGate.isActive()) {
             SchedulerCompat.runTask(plugin, () -> {
                 Player online = Bukkit.getPlayer(minecraftUuid);
                 if (online != null && !online.isOp() && !plugin.getAdminUtils().canBypassVerification(online)) {
@@ -814,9 +825,6 @@ public class VerificationModule extends Module {
                 }
             });
         }
-
-        info("Unlinked Minecraft UUID " + minecraftUuid + " (discordId=" + discordId + ", removed=" + removed + ")");
-        return removed;
     }
 
     /**
@@ -942,7 +950,7 @@ public class VerificationModule extends Module {
                 // Also clean database
                 plugin.getDatabaseManager().cleanExpiredVerificationCodes();
             }
-        }.runTaskTimer(plugin, 20L * 60, 20L * 60); // Every minute
+        }.runTaskTimerAsynchronously(plugin, 20L * 60, 20L * 60); // Every minute
     }
     
     /**

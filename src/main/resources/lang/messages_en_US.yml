@@ -7,22 +7,22 @@ general:
   player-only: <gradient:#FFAA00:#FF5555>This command</gradient> &7can only be used by players.
   unknown-command: '&7Unknown command. Use &e/xdiscord help &7for help.'
 errors:
-  no-permission: '&cYou don''t have permission!'
-  player-not-found: '&cPlayer not found!'
-  invalid-usage: '&cInvalid usage: %usage%'
+  no-permission: '<gradient:#FF5555:#AA0000>Access Denied!</gradient> &7You don''t have permission.'
+  player-not-found: '<gradient:#FF5555:#FFAA00>Player Not Found!</gradient> &7''%player%'' is not online.'
+  invalid-usage: '<gradient:#FFAA00:#FF5555>Invalid Usage!</gradient> &7Correct: &e%usage%'
   not-verified: <gradient:#FFAA00:#FF5555>Verification Required!</gradient> &7Use &e/verify &7to link accounts.
   already-verified: <gradient:#55FF55:#55FFFF>Already Verified!</gradient> &7Your account is linked.
   verification-failed: <gradient:#FF5555:#AA0000>Verification Failed!</gradient> &7Please try again.
   cooldown: <gradient:#FFAA00:#FF5555>Cooldown!</gradient> &7Please wait before using this again.
   feature-disabled: <gradient:#AAAAAA:#555555>Feature Disabled!</gradient> &7This feature is currently off.
-  discord-not-linked: '&cYour Discord account is not linked!'
-  cannot-report-admin: '&cYou cannot report an admin!'
-  module-not-available: '&cThis module is not available right now.'
+  discord-not-linked: '<gradient:#5555FF:#AA00AA>Discord Required!</gradient> &7Link your account first with &e/verify&7.'
+  cannot-report-admin: '<gradient:#FF5555:#AA0000>Can''t Report Admins!</gradient> &7You cannot report server administrators.'
+  module-not-available: '<gradient:#FF5555:#FFAA00>Module Not Available!</gradient> &7This feature is not available right now.'
   max-tickets: <gradient:#FFAA00:#FF5555>Limit Reached!</gradient> &7You already have &e%max% &7open ticket(s). Wait for them to be resolved.
   ticket-create-failed: <gradient:#FF5555:#AA0000>Error!</gradient> &7Failed to create ticket. Please try again.
-  unknown-subcommand: '&cUnknown subcommand!'
-  invalid-discord-id: '&cInvalid Discord ID format!'
-  whitelist-submission-failed: '&cFailed to submit whitelist request!'
+  unknown-subcommand: '<gradient:#FF5555:#FFAA00>Unknown Subcommand!</gradient> &7''%sub%'' is not a valid subcommand.'
+  invalid-discord-id: '<gradient:#FF5555:#FFAA00>Invalid Format!</gradient> &7A Discord ID must be a number.'
+  whitelist-submission-failed: '<gradient:#FF5555:#AA0000>Error!</gradient> &7Your whitelist request could not be sent.'
   chat-filtered: '&cYour message was blocked by the chat filter.'
   spam: '&cPlease don''t spam the chat!'
 success:
@@ -30,8 +30,8 @@ success:
   ticket-created: <gradient:#55FF55:#55FFFF>Ticket Created!</gradient> &7Check Discord for updates.
   report-sent: <gradient:#55FF55:#00AA00>Report Submitted!</gradient> &7Moderators have been notified.
   announcement-sent: <gradient:#FFAA00:#FF5555>Announcement Sent!</gradient> &7Broadcast complete.
-  debug-enabled: '&aDebug mode enabled!'
-  debug-disabled: '&aDebug mode disabled!'
+  debug-enabled: '<gradient:#55FF55:#55FFFF>Debug Mode Enabled!</gradient> &7Detailed logs are shown.'
+  debug-disabled: '<gradient:#AAAAAA:#555555>Debug Mode Disabled!</gradient> &7Only important messages are shown.'
   admin-added: <gradient:#55FF55:#55FFFF>Admin Added!</gradient> &7Discord ID &e%id% &7is now an administrator.
   admin-removed: <gradient:#55FF55:#55FFFF>Admin Removed!</gradient> &7Discord ID &e%id% &7is no longer an administrator.
   announcements-muted: '&aAnnouncements muted!'
@@ -39,9 +39,9 @@ success:
   embed-sent: <gradient:#55FF55:#55FFFF>Embed Sent!</gradient> &7Sent to channel &e#%channel% &7successfully.
   welcome-dm-reloaded: <gradient:#55FF55:#55FFFF>Reloaded!</gradient> &7Welcome DM module has been reloaded.
   config-reloading: <gradient:#55FFFF:#5555FF>Reloading...</gradient> &7Configuration is being reloaded.
-  language-changed: '&aLanguage changed!'
+  language-changed: '<gradient:#55FF55:#55FFFF>Language Changed!</gradient> &7Your language is now &e%language%&7.'
 info:
-  sending-test-welcome: '&bSending test welcome DM...'
+  sending-test-welcome: '<gradient:#55FFFF:#5555FF>Sending Test...</gradient> &7Sending a test welcome DM...'
   reloading-welcome-dm: '&bReloading welcome DM module...'
   reload-start: '&bReloading configuration...'
   plugin-info: <gradient:#55FFFF:#5555FF>=== XDiscordUltimate Information ===</gradient>
@@ -97,7 +97,7 @@ report:
   cooldown: <gradient:#FFAA00:#FF5555>Cooldown!</gradient> &7Wait before reporting again.
   self-report: <gradient:#FF5555:#AA0000>Error!</gradient> &7You cannot report yourself!
   usage: '&eUsage: /report <player> <reason>'
-  must-verify: '&cYou must verify your account before reporting!'
+  must-verify: '<gradient:#FFAA00:#FF5555>Verification Required!</gradient> &7You must link your Discord account to report players. Use &e/verify&7.'
 announcement:
   no-message: <gradient:#FF5555:#FFAA00>Missing Message!</gradient> &7Provide announcement content.
   sent: <gradient:#55FF55:#55FFFF>Announcement Sent!</gradient> &7Broadcast to all platforms.

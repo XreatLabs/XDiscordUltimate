@@ -37,7 +37,6 @@ public class LanguageCommand implements CommandExecutor, TabCompleter {
             if (!player.hasPermission("xdiscord.language")) {
                 plugin.getLogger().info(player.getName() + " denied access (no permission)");
                 messageManager.sendMessage(player, "errors.no-permission");
-                player.sendMessage("§cYou don't have permission to use this command.");
                 return true;
             }
 
@@ -61,7 +60,7 @@ public class LanguageCommand implements CommandExecutor, TabCompleter {
 
             messageManager.setPlayerLocale(player.getUniqueId(), locale);
             plugin.getLogger().info(player.getName() + " changed language to " + locale);
-            player.sendMessage(messageManager.colorize("<gradient:#55FF55:#55FFFF>Language Changed!</gradient> &7Now using &e" + locale + " &7(" + messageManager.getAvailableLocales().get(locale) + ")"));
+            messageManager.sendMessage(player, "success.language-changed", "%language%", messageManager.getAvailableLocales().get(locale));
             return true;
         } catch (Exception e) {
             plugin.getLogger().log(java.util.logging.Level.SEVERE, "LanguageCommand error", e);

@@ -15,7 +15,7 @@ errors:
   verification-failed: <gradient:#FF5555:#AA0000>Verifikation Fehlgeschlagen!</gradient> &7Bitte versuche es erneut.
   cooldown: <gradient:#FFAA00:#FF5555>Abklingzeit!</gradient> &7Bitte warte vor erneuter Verwendung.
   feature-disabled: <gradient:#AAAAAA:#555555>Funktion Deaktiviert!</gradient> &7Diese Funktion ist derzeit deaktiviert.
-  discord-not-linked: <gradient:#5555FF:#AA00AA>Discord Erforderlich!</gradient> &7Verknüpfe zuerst mit &e/verify &7.
+  discord-not-linked: <gradient:#5555FF:#AA00AA>Discord Erforderlich!</gradient> &7Verknüpfe zuerst mit &e/verify&7.
   cannot-report-admin: <gradient:#FF5555:#AA0000>Admins Melden Verboten!</gradient> &7Du kannst Server-Administratoren nicht melden.
   module-not-available: <gradient:#FF5555:#FFAA00>Modul Nicht Verfügbar!</gradient> &7Diese Funktion ist derzeit nicht verfügbar.
   max-tickets: <gradient:#FFAA00:#FF5555>Limit Erreicht!</gradient> &7Du hast %max% offene Tickets. Bitte warte bis aktuelle Tickets gelöst sind.
@@ -41,7 +41,7 @@ success:
   config-reloading: <gradient:#55FFFF:#5555FF>Lade Neu...</gradient> &7Konfiguration wird neu geladen.
   language-changed: <gradient:#55FF55:#55FFFF>Sprache Geändert!</gradient> &7Deine Sprache ist jetzt &e%language%&7.
 info:
-  sending-test-welcome: <gradient:#55FFFF:#5555FF>Sende Test...</gradient> &7Sende Test-Willkommens-DM an &e%player%&7...
+  sending-test-welcome: <gradient:#55FFFF:#5555FF>Sende Test...</gradient> &7Sende Test-Willkommens-DM...
   reloading-welcome-dm: <gradient:#55FFFF:#5555FF>Lade Modul Neu...</gradient> &7Willkommens-DM-Modul wird neu geladen.
   reload-start: <gradient:#55FFFF:#5555FF>Lade Neu...</gradient> &7Plugin-Konfiguration wird neu geladen.
   plugin-info: <gradient:#55FFFF:#5555FF>=== XDiscordUltimate Information ===</gradient>
@@ -77,7 +77,7 @@ verification:
   login-unlinked: "&eDein Discord-Konto wurde getrennt. Tritt erneut bei, um einen neuen Code zu erhalten."
 tickets:
   created: '<gradient:#55FFFF:#5555FF>Ticket #%id%</gradient> &7erstellt! Mitarbeiter helfen bald.'
-  closed: '<gradient:#AAAAAA:#555555>Ticket #%id%</gradient> &7wurde geschlossen.'
+  closed: '<gradient:#AAAAAA:#555555>Ticket #%id%</gradient> &7wurde geschlossen. &8(&e%by%&8)'
   not-found: <gradient:#FF5555:#AA0000>Nicht Gefunden!</gradient> &7Ticket existiert nicht.
   max-tickets: <gradient:#FFAA00:#FF5555>Limit Erreicht!</gradient> &7Maximale offene Tickets erreicht.
   created-hint: "&8• &7Typ: &e%type% &8• &7Priorität: &e%priority% &8• &7Neuigkeiten findest du in Discord."

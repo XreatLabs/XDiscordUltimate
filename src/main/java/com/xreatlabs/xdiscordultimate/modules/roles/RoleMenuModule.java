@@ -306,7 +306,11 @@ public class RoleMenuModule extends Module {
         @Override
         public void onStringSelectInteraction(StringSelectInteractionEvent event) {
             String menuId = event.getComponentId();
-            if (menuId.startsWith("rolemenu:")) change(event, menuId.substring("rolemenu:".length()), event.getValues());
+            if (!menuId.startsWith("rolemenu:")) return;
+            change(event, menuId.substring("rolemenu:".length()), event.getValues());
+            // Discord keeps the choice selected until the message changes, and the next choice would include it
+            event.getMessage().editMessageComponents(event.getMessage().getComponents())
+                .queue(null, error -> debug("Could not reset the role menu: " + error.getMessage()));
         }
     }
 
@@ -352,7 +356,11 @@ public class RoleMenuModule extends Module {
         // Changing roles can take longer than the three seconds Discord waits for an answer
         event.deferReply(true).queue();
         try {
-            guild.modifyMemberRoles(member, add, remove).reason("Role menu " + panel.id).queue(
+            // One by one: replacing the whole list would undo changes made by others in the same moment
+            List<net.dv8tion.jda.api.requests.RestAction<Void>> changes = new ArrayList<>();
+            for (Role role : add) changes.add(guild.addRoleToMember(member, role).reason("Role menu " + panel.id));
+            for (Role role : remove) changes.add(guild.removeRoleFromMember(member, role).reason("Role menu " + panel.id));
+            net.dv8tion.jda.api.requests.RestAction.allOf(changes).queue(
                 success -> event.getHook().editOriginalEmbeds(EmbedUtils.successEmbed("Roles Updated",
                     (add.isEmpty() ? "" : "Added " + names(add) + "\n") + (remove.isEmpty() ? "" : "Removed " + names(remove))).build()).queue(),
                 error -> roleChangeFailed(event, error));

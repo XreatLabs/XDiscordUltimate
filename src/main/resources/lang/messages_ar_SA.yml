@@ -15,7 +15,7 @@ errors:
   verification-failed: <gradient:#FF5555:#AA0000>فشل التحقق!</gradient> &7يرجى المحاولة مرة أخرى.
   cooldown: <gradient:#FFAA00:#FF5555>فترة التبريد!</gradient> &7يرجى الانتظار قبل الاستخدام مرة أخرى.
   feature-disabled: <gradient:#AAAAAA:#555555>الميزة معطلة!</gradient> &7هذه الميزة معطلة حاليًا.
-  discord-not-linked: <gradient:#5555FF:#AA00AA>مطلوب Discord!</gradient> &7اربط أولًا باستخدام &e/verify &7.
+  discord-not-linked: <gradient:#5555FF:#AA00AA>مطلوب Discord!</gradient> &7اربط أولًا باستخدام &e/verify&7.
   cannot-report-admin: <gradient:#FF5555:#AA0000>لا يمكن الإبلاغ عن الإدارة!</gradient> &7لا يمكنك الإبلاغ عن إداريي الخادم.
   module-not-available: <gradient:#FF5555:#FFAA00>الوحدة غير متاحة!</gradient> &7هذه الميزة غير متاحة حالياً.
   ticket-create-failed: <gradient:#FF5555:#AA0000>خطأ!</gradient> &7فشل إنشاء التذكرة. يرجى المحاولة مرة أخرى.
@@ -63,7 +63,7 @@ verification:
   login-unlinked: "&eتم إلغاء ربط حسابك على Discord. انضم مرة أخرى للحصول على رمز جديد."
 tickets:
   created: '<gradient:#55FFFF:#5555FF>التذكرة #%id%</gradient> &7تم إنشاؤها! سيساعدك الموظفون قريبًا.'
-  closed: '<gradient:#AAAAAA:#555555>التذكرة #%id%</gradient> &7تم إغلاقها.'
+  closed: '<gradient:#AAAAAA:#555555>التذكرة #%id%</gradient> &7تم إغلاقها. &8(&e%by%&8)'
   not-found: <gradient:#FF5555:#AA0000>غير موجود!</gradient> &7التذكرة غير موجودة.
   max-tickets: <gradient:#FFAA00:#FF5555>تم الوصول إلى الحد الأقصى!</gradient> &7تم الوصول إلى الحد الأقصى من التذاكر المفتوحة.
   created-hint: "&8• &7النوع: &e%type% &8• &7الأولوية: &e%priority% &8• &7تابع المستجدات على Discord."
@@ -80,7 +80,7 @@ support:
   usage: '&eUsage: /support <message>'
 report:
   must-verify: <gradient:#FFAA00:#FF5555>التحقق مطلوب!</gradient> &7يجب أن تتحقق من حساب Discord الخاص بك للإبلاغ عن اللاعبين. استخدم &e/verify &7في Discord.
-  success: '<gradient:#55FF55:#00AA00>بلاغ #%id%</gradient> &7تم إرساله ضد &e%player% &7!'
+  success: '<gradient:#55FF55:#00AA00>بلاغ #%id%</gradient> &7تم إرساله ضد &e%player%&7!'
   cooldown: <gradient:#FFAA00:#FF5555>فترة التبريد!</gradient> &7انتظر قبل الإبلاغ مرة أخرى.
   self-report: <gradient:#FF5555:#AA0000>خطأ!</gradient> &7لا يمكنك الإبلاغ عن نفسك!
   usage: '&eUsage: /report <player> <reason>'
@@ -141,13 +141,11 @@ help:
   support: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/support <msg> &8- &7إنشاء تذكرة'
   stats: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/stats [player] &8- &7عرض الإحصائيات'
   report: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/report <player> <reason> &8- &7الإبلاغ عن لاعب'
-  must-verify: <gradient:#FFAA00:#FF5555>التحقق مطلوب!</gradient> &7يجب أن تتحقق من حساب Discord الخاص بك للإبلاغ عن اللاعبين. استخدم &e/verify &7في Discord.
   help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/discordhelp &8- &7عرض هذه القائمة'
 commands:
   verify: اربط حساب Discord مع Minecraft
   support: أنشئ تذكرة دعم للحصول على مساعدة الموظفين
   report: أبلغ عن لاعب إلى مشرفي Discord
-  must-verify: <gradient:#FFAA00:#FF5555>التحقق مطلوب!</gradient> &7يجب أن تتحقق من حساب Discord الخاص بك للإبلاغ عن اللاعبين. استخدم &e/verify &7في Discord.
   discord: احصل على رابط دعوة خادم Discord
   embed: أرسل تضمين مخصص إلى Discord
   announce: أذن إعلانًا لـ Discord وفي اللعبة

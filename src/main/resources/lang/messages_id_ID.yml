@@ -15,7 +15,7 @@ errors:
   verification-failed: <gradient:#FF5555:#AA0000>Verifikasi Gagal!</gradient> &7Silakan coba lagi.
   cooldown: <gradient:#FFAA00:#FF5555>Cooldown!</gradient> &7Silakan tunggu sebelum menggunakan lagi.
   feature-disabled: <gradient:#AAAAAA:#555555>Fitur Dinonaktifkan!</gradient> &7Fitur ini saat ini dimatikan.
-  discord-not-linked: <gradient:#5555FF:#AA00AA>Discord Diperlukan!</gradient> &7Hubungkan terlebih dahulu dengan &e/verify &7.
+  discord-not-linked: <gradient:#5555FF:#AA00AA>Discord Diperlukan!</gradient> &7Hubungkan terlebih dahulu dengan &e/verify&7.
   cannot-report-admin: <gradient:#FF5555:#AA0000>Tidak Bisa Lapor Admin!</gradient> &7Anda tidak dapat melaporkan administrator server.
   module-not-available: <gradient:#FF5555:#FFAA00>Modul Tidak Tersedia!</gradient> &7Fitur ini saat ini tidak tersedia.
   ticket-create-failed: <gradient:#FF5555:#AA0000>Error!</gradient> &7Gagal membuat tiket. Silakan coba lagi.
@@ -63,7 +63,7 @@ verification:
   login-unlinked: "&eAkun Discord-mu sudah tidak tertaut. Masuk lagi untuk mendapat kode baru."
 tickets:
   created: '<gradient:#55FFFF:#5555FF>Tiket #%id%</gradient> &7dibuat! Staf akan segera membantu.'
-  closed: '<gradient:#AAAAAA:#555555>Tiket #%id%</gradient> &7telah ditutup.'
+  closed: '<gradient:#AAAAAA:#555555>Tiket #%id%</gradient> &7telah ditutup. &8(&e%by%&8)'
   not-found: <gradient:#FF5555:#AA0000>Tidak Ditemukan!</gradient> &7Tiket tidak ada.
   max-tickets: <gradient:#FFAA00:#FF5555>Batas Tercapai!</gradient> &7Mencapai jumlah tiket terbuka maksimum.
   created-hint: "&8• &7Jenis: &e%type% &8• &7Prioritas: &e%priority% &8• &7Lihat perkembangan di Discord."
@@ -141,13 +141,11 @@ help:
   support: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/support <msg> &8- &7Buat tiket'
   stats: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/stats [player] &8- &7Lihat statistik'
   report: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/report <player> <reason> &8- &7Laporkan pemain'
-  must-verify: <gradient:#FFAA00:#FF5555>Verifikasi Diperlukan!</gradient> &7Anda harus memverifikasi akun Discord untuk melaporkan pemain. Gunakan &e/verify &7di Discord.
   help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/discordhelp &8- &7Tampilkan menu ini'
 commands:
   verify: Hubungkan akun Discord Anda dengan Minecraft
   support: Buat tiket dukungan untuk bantuan staf
   report: Laporkan pemain ke moderator Discord
-  must-verify: <gradient:#FFAA00:#FF5555>Verifikasi Diperlukan!</gradient> &7Anda harus memverifikasi akun Discord untuk melaporkan pemain. Gunakan &e/verify &7di Discord.
   discord: Dapatkan tautan undangan server Discord
   embed: Kirim embed kustom ke Discord
   announce: Siarakan pengumuman ke Discord dan dalam game

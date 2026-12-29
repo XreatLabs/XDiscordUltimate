@@ -60,13 +60,17 @@ Messages use `%placeholder%` tokens replaced by the plugin at send time, for exa
 
 ## Formatting
 
-Text is processed by `ColorUtils.parse`, which supports:
+These work in the language files and in all Minecraft texts of config.yml:
 
-- Legacy color codes with `&`, for example `&a`, `&l`.
-- Hex colors as `&#RRGGBB` or `<#RRGGBB>`.
-- Gradient tags: `<gradient:#55FFFF:#5555FF>text</gradient>`.
-- Rainbow tags: `<rainbow>text</rainbow>`.
-- Formatting tags: `<bold>`/`<b>`, `<italic>`/`<i>`/`<em>`, `<underlined>`/`<u>`, `<strikethrough>`/`<st>`.
+| Write | Result |
+| --- | --- |
+| `&a`, `&l`, `&r` | Color and format codes. A color ends bold and the other formats, like in Minecraft. |
+| `&#FFAA00`, `<#FFAA00>` | Any color. |
+| `<red>`, `<bold>`, `<italic>`, `<underlined>`, `<strikethrough>`, `<obfuscated>` | The same with names. Colors keep the formats that are on. |
+| `<gradient:#FF0000:#00FF00:#0000FF>text</gradient>` | A gradient with two or more colors. |
+| `<rainbow>text</rainbow>` | All colors. |
+
+Tags can be put inside each other, such as `<gradient:#55FFFF:#5555FF><bold>Title</bold></gradient>`. After a closing tag the text looks like before the tag. Other text in `< >` is shown as it is.
 
 Discord embeds use hex colors (for example `#55FFFF`) in the relevant config keys.
 

@@ -19,6 +19,22 @@ import java.util.logging.Level;
 public class MessageManager {
 
     private static final String DEFAULT_LANGUAGE = "en_US";
+    /** English messages that got the same look as the other languages. */
+    private static final Map<String, String> PLAIN_ENGLISH = Map.ofEntries(
+        Map.entry("errors.no-permission", "&cYou don't have permission!"),
+        Map.entry("errors.player-not-found", "&cPlayer not found!"),
+        Map.entry("errors.invalid-usage", "&cInvalid usage: %usage%"),
+        Map.entry("errors.discord-not-linked", "&cYour Discord account is not linked!"),
+        Map.entry("errors.cannot-report-admin", "&cYou cannot report an admin!"),
+        Map.entry("errors.module-not-available", "&cThis module is not available right now."),
+        Map.entry("errors.unknown-subcommand", "&cUnknown subcommand!"),
+        Map.entry("errors.invalid-discord-id", "&cInvalid Discord ID format!"),
+        Map.entry("errors.whitelist-submission-failed", "&cFailed to submit whitelist request!"),
+        Map.entry("success.debug-enabled", "&aDebug mode enabled!"),
+        Map.entry("success.debug-disabled", "&aDebug mode disabled!"),
+        Map.entry("success.language-changed", "&aLanguage changed!"),
+        Map.entry("report.must-verify", "&cYou must verify your account before reporting!"),
+        Map.entry("info.sending-test-welcome", "&bSending test welcome DM..."));
 
     public static final Map<String, String> AVAILABLE_LOCALES = Map.ofEntries(
         Map.entry("en_US", "English"),
@@ -134,6 +150,12 @@ public class MessageManager {
         }
 
         FileConfiguration config = YamlConfiguration.loadConfiguration(localeFile);
+        // Files from before 1.6.0 have plain versions of these. Leave texts the owner changed alone
+        if (locale.equals(DEFAULT_LANGUAGE)) {
+            PLAIN_ENGLISH.forEach((path, text) -> {
+                if (text.equals(config.getString(path))) config.set(path, null);
+            });
+        }
         localeConfigs.put(locale, config);
 
         // Messages that are new in an update are missing from the file: use the bundled translation, then English
@@ -291,7 +313,7 @@ public class MessageManager {
     }
 
     public String getPlayerLocale(UUID playerUuid) {
-        String locale = playerLocales.get(playerUuid);
+        String locale = playerUuid == null ? null : playerLocales.get(playerUuid);
         if (locale == null || !AVAILABLE_LOCALES.containsKey(locale)) {
             return defaultLocale;
         }
@@ -371,6 +393,11 @@ public class MessageManager {
         return fill(getMessageRaw(playerUuid, path), placeholders, this::colorize);
     }
 
+    /** Like the others, but the text first goes through prepare, before anything a player typed is in it. */
+    public String getMessage(UUID playerUuid, String path, Map<String, String> placeholders, UnaryOperator<String> prepare) {
+        return fill(prepare.apply(getMessageRaw(playerUuid, path)), placeholders, this::colorize);
+    }
+
     public String getMessage(String path, String placeholder, String value) {
         Map<String, String> placeholders = new HashMap<>();
         placeholders.put(placeholder, value);
@@ -381,8 +408,13 @@ public class MessageManager {
         return getMessage(playerUuid, path, Map.of(placeholder, value));
     }
 
+    /** Whose language a message is in: players have their own, the console uses the server's. */
+    private static UUID languageOf(CommandSender sender) {
+        return sender instanceof Player ? ((Player) sender).getUniqueId() : null;
+    }
+
     public void sendMessage(CommandSender sender, String path) {
-        sender.sendMessage(prefix + getMessage(path));
+        sender.sendMessage(prefix + getMessage(languageOf(sender), path));
     }
 
     public void sendMessage(Player player, String path) {
@@ -390,7 +422,7 @@ public class MessageManager {
     }
 
     public void sendMessage(CommandSender sender, String path, Map<String, String> placeholders) {
-        sender.sendMessage(prefix + getMessage(path, placeholders));
+        sender.sendMessage(prefix + getMessage(languageOf(sender), path, placeholders));
     }
 
     public void sendMessage(Player player, String path, Map<String, String> placeholders) {
@@ -398,7 +430,7 @@ public class MessageManager {
     }
 
     public void sendMessage(CommandSender sender, String path, String placeholder, String value) {
-        sender.sendMessage(prefix + getMessage(path, placeholder, value));
+        sender.sendMessage(prefix + getMessage(languageOf(sender), path, placeholder, value));
     }
 
     public void sendMessage(Player player, String path, String placeholder, String value) {
@@ -427,7 +459,7 @@ public class MessageManager {
     }
 
     public void sendMessageNoPrefix(CommandSender sender, String path) {
-        sender.sendMessage(getMessage(path));
+        sender.sendMessage(getMessage(languageOf(sender), path));
     }
 
     public void sendMessageNoPrefix(Player player, String path) {
@@ -435,7 +467,7 @@ public class MessageManager {
     }
 
     public void sendMessageList(CommandSender sender, String path) {
-        List<String> messages = messagesConfig.getStringList(path);
+        List<String> messages = getConfigForPlayer(languageOf(sender)).getStringList(path);
         for (String message : messages) {
             sender.sendMessage(colorize(message));
         }
@@ -467,40 +499,40 @@ public class MessageManager {
 
     // Player-overloaded versions with locale support
     public void sendError(Player player, String path) {
-        player.sendMessage(prefix + colorize("&c" + getMessage(player.getUniqueId(), path)));
+        player.sendMessage(prefix + "§c" + getMessage(player.getUniqueId(), path));
     }
 
     public void sendSuccess(Player player, String path) {
-        player.sendMessage(prefix + colorize("&a" + getMessage(player.getUniqueId(), path)));
+        player.sendMessage(prefix + "§a" + getMessage(player.getUniqueId(), path));
     }
 
     public void sendWarning(Player player, String path) {
-        player.sendMessage(prefix + colorize("&e" + getMessage(player.getUniqueId(), path)));
+        player.sendMessage(prefix + "§e" + getMessage(player.getUniqueId(), path));
     }
 
     public void sendInfo(Player player, String path) {
-        player.sendMessage(prefix + colorize("&b" + getMessage(player.getUniqueId(), path)));
+        player.sendMessage(prefix + "§b" + getMessage(player.getUniqueId(), path));
     }
 
     // For messages with placeholders
     public void sendError(Player player, String path, Map<String, String> placeholders) {
         String message = getMessage(player.getUniqueId(), path, placeholders);
-        player.sendMessage(prefix + colorize("&c" + message));
+        player.sendMessage(prefix + "§c" + message);
     }
 
     public void sendSuccess(Player player, String path, Map<String, String> placeholders) {
         String message = getMessage(player.getUniqueId(), path, placeholders);
-        player.sendMessage(prefix + colorize("&a" + message));
+        player.sendMessage(prefix + "§a" + message);
     }
 
     public void sendWarning(Player player, String path, Map<String, String> placeholders) {
         String message = getMessage(player.getUniqueId(), path, placeholders);
-        player.sendMessage(prefix + colorize("&e" + message));
+        player.sendMessage(prefix + "§e" + message);
     }
 
     public void sendInfo(Player player, String path, Map<String, String> placeholders) {
         String message = getMessage(player.getUniqueId(), path, placeholders);
-        player.sendMessage(prefix + colorize("&b" + message));
+        player.sendMessage(prefix + "§b" + message);
     }
 
     public void sendTitle(Player player, String title, String subtitle, int fadeIn, int stay, int fadeOut) {
@@ -561,30 +593,6 @@ public class MessageManager {
 
     public String getPrefix() {
         return prefix;
-    }
-
-    public String formatDiscordToMinecraft(String username, String message) {
-        return formatChatMessage("messages.discord-to-minecraft",
-            "&7[&9Discord&7] &b%user%&7: &f%message%",
-            "%user%", username, "%message%", message);
-    }
-
-    public String formatMinecraftToDiscord(String playerName, String message) {
-        return formatChatMessage("messages.minecraft-to-discord",
-            "**%player%**: %message%",
-            "%player%", playerName, "%message%", message);
-    }
-
-    private String formatChatMessage(String configPath, String defaultFormat, String... placeholders) {
-        String format = plugin.getConfig().getString(configPath, defaultFormat);
-
-        for (int i = 0; i < placeholders.length; i += 2) {
-            if (i + 1 < placeholders.length) {
-                format = format.replace(placeholders[i], placeholders[i + 1]);
-            }
-        }
-
-        return configPath.contains("discord-to-minecraft") ? colorize(format) : format;
     }
 
     public String getNoPermissionMessage() {

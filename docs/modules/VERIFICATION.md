@@ -16,7 +16,7 @@ Keys under `features.verification`:
 | --- | --- | --- |
 | `enabled` | `true` | Enables the module. |
 | `one-time-only` | `false` | Refuse a new link when the Discord account is already linked. |
-| `require-link-to-join` | `false` | Only linked players can join. Others are shown a code on the kick screen. |
+| `require-link-to-join` | `false` | Only linked players can join. Others are shown a code on the kick screen. Not safe in offline mode without a proxy in online mode: anybody can join with the name of an unlinked player and link it. |
 | `required-role` | `""` | Discord role (ID or name) needed to join. |
 | `bypass-players` | `[]` | Player names that skip both checks. |
 | `allow-when-discord-offline` | `false` | Let everyone in while the bot is not connected. |

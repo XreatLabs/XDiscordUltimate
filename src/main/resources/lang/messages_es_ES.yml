@@ -15,7 +15,7 @@ errors:
   verification-failed: <gradient:#FF5555:#AA0000>¡Verificación Fallida!</gradient> &7Por favor intenta de nuevo.
   cooldown: <gradient:#FFAA00:#FF5555>¡En Enfriamiento!</gradient> &7Por favor espera antes de usar de nuevo.
   feature-disabled: <gradient:#AAAAAA:#555555>¡Función Desactivada!</gradient> &7Esta función está actualmente apagada.
-  discord-not-linked: <gradient:#5555FF:#AA00AA>¡Discord Requerido!</gradient> &7Vincula primero con &e/verify &7.
+  discord-not-linked: <gradient:#5555FF:#AA00AA>¡Discord Requerido!</gradient> &7Vincula primero con &e/verify&7.
   cannot-report-admin: <gradient:#FF5555:#AA0000>¡No Puedes Reportar Admins!</gradient> &7No puedes reportar administradores del servidor.
   module-not-available: <gradient:#FF5555:#FFAA00>¡Módulo No Disponible!</gradient> &7Esta función no está disponible actualmente.
   max-tickets: <gradient:#FFAA00:#FF5555>¡Límite Alcanzado!</gradient> &7Tienes %max% tickets abiertos. Por favor espera a que se resuelvan los tickets actuales.
@@ -41,7 +41,7 @@ success:
   config-reloading: <gradient:#55FFFF:#5555FF>Recargando...</gradient> &7La configuración del plugin se está recargando.
   language-changed: <gradient:#55FF55:#55FFFF>¡Idioma Cambiado!</gradient> &7Tu idioma ahora está configurado en &e%language%&7.
 info:
-  sending-test-welcome: <gradient:#55FFFF:#5555FF>Enviando Prueba...</gradient> &7Enviando DM de bienvenida de prueba a &e%player%&7...
+  sending-test-welcome: <gradient:#55FFFF:#5555FF>Enviando Prueba...</gradient> &7Enviando DM de bienvenida de prueba...
   reloading-welcome-dm: <gradient:#55FFFF:#5555FF>Recargando Módulo...</gradient> &7El módulo de DM de bienvenida se está recargando.
   reload-start: <gradient:#55FFFF:#5555FF>Recargando...</gradient> &7La configuración del plugin se está recargando.
   plugin-info: <gradient:#55FFFF:#5555FF>=== Información de XDiscordUltimate ===</gradient>
@@ -77,7 +77,7 @@ verification:
   login-unlinked: "&eTu cuenta de Discord se ha desvinculado. Vuelve a entrar para recibir un código nuevo."
 tickets:
   created: '<gradient:#55FFFF:#5555FF>¡Ticket #%id%</gradient> &7creado! &7El staff ayudará pronto.'
-  closed: '<gradient:#AAAAAA:#555555>Ticket #%id%</gradient> &7ha sido cerrado.'
+  closed: '<gradient:#AAAAAA:#555555>Ticket #%id%</gradient> &7ha sido cerrado. &8(&e%by%&8)'
   not-found: <gradient:#FF5555:#AA0000>¡No Encontrado!</gradient> &7El ticket no existe.
   max-tickets: <gradient:#FFAA00:#FF5555>¡Límite Alcanzado!</gradient> &7Máximo de tickets abiertos alcanzado.
   created-hint: "&8• &7Tipo: &e%type% &8• &7Prioridad: &e%priority% &8• &7Consulta Discord para ver las novedades."

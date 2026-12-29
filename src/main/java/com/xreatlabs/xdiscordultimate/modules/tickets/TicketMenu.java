@@ -45,7 +45,7 @@ class TicketMenu implements Listener {
         types = types.subList(0, Math.min(types.size(), MAX_TYPES));
 
         int size = (types.size() + 8) / 9 * 9;
-        Inventory inventory = Bukkit.createInventory(null, size, ColorUtils.parse("&8Create a ticket"));
+        Inventory inventory = Bukkit.createInventory(null, size, ColorUtils.parse(module.setting("menu.title", "&8Create a ticket")));
         for (int i = 0; i < types.size(); i++) {
             TicketType type = types.get(i);
             Material material = Material.matchMaterial(type.guiMaterial);
@@ -53,9 +53,9 @@ class TicketMenu implements Listener {
             ItemStack item = new ItemStack(material);
             ItemMeta meta = item.getItemMeta();
             if (meta != null) {
-                meta.setDisplayName(ColorUtils.parse("&f" + type.emoji + " " + type.label));
+                meta.setDisplayName(ColorUtils.parse(module.setting("menu.item-name", "&f%emoji% %type%").replace("%emoji%", type.emoji).replace("%type%", type.label)));
                 String description = type.optionDescription == null || type.optionDescription.isEmpty()
-                    ? "Click to create this ticket" : type.optionDescription;
+                    ? module.setting("menu.item-text", "Click to create this ticket") : type.optionDescription;
                 meta.setLore(Collections.singletonList(ColorUtils.parse("&7" + description)));
                 item.setItemMeta(meta);
             }
@@ -109,7 +109,7 @@ class TicketMenu implements Listener {
             return;
         }
         if (type.questions.isEmpty()) {
-            module.createTicket(player, type.subject, TicketPriority.MEDIUM, type, null);
+            module.createTicket(player, type.subject, type.priority, type, null);
             return;
         }
         if (player.isConversing()) return;
@@ -126,7 +126,7 @@ class TicketMenu implements Listener {
                     if (player.isOnline()) plugin.getMessageManager().sendMessage(player, "tickets.questions-cancelled");
                 } else {
                     SchedulerCompat.runTask(plugin, () ->
-                        module.createTicket(player, type.subject, TicketPriority.MEDIUM, type, answers));
+                        module.createTicket(player, type.subject, type.priority, type, answers));
                 }
             })
             .buildConversation(player)
@@ -147,14 +147,19 @@ class TicketMenu implements Listener {
         @Override
         public String getPromptText(ConversationContext context) {
             return ColorUtils.parse("&e" + (answers.size() + 1) + "/" + type.questions.size() + " &f"
-                + type.questions.get(answers.size()));
+                + type.questions.get(answers.size()).question);
         }
 
         @Override
         public Prompt acceptInput(ConversationContext context, String input) {
             if (input == null || input.trim().isEmpty()) return this;
             player.sendMessage(ColorUtils.parse("&8> &7") + input);
-            answers.add(input.length() > 500 ? input.substring(0, 500) : input);
+            TicketQuestion question = type.questions.get(answers.size());
+            if (question.tooShort(input)) {
+                player.sendMessage(ColorUtils.parse("&cMin. " + question.minLength()));
+                return this;
+            }
+            answers.add(question.shorten(input));
             return answers.size() < type.questions.size() ? this : END_OF_CONVERSATION;
         }
     }
