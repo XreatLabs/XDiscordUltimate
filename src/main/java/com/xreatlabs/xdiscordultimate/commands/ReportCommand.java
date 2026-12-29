@@ -110,12 +110,12 @@ public class ReportCommand implements CommandExecutor, TabCompleter {
 
                     plugin.getLogger().info("Player " + reporter.getName() + " reported " + target.getName() + " for: " + reason);
                 } else {
-                    plugin.getMessageManager().sendError(reporter, "Failed to create report. Please try again.");
+                    plugin.getMessageManager().sendRawMessage(reporter, "&cFailed to create report. Please try again.");
                 }
             })
             .exceptionally(throwable -> {
                 plugin.getLogger().severe("Error creating report: " + throwable.getMessage());
-                plugin.getMessageManager().sendError(reporter, "An error occurred while creating the report.");
+                plugin.getMessageManager().sendRawMessage(reporter, "&cAn error occurred while creating the report.");
                 return null;
             });
     }

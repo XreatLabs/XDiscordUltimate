@@ -32,7 +32,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
 import com.xreatlabs.xdiscordultimate.utils.SchedulerCompat;
 
 public class WhitelistModule extends Module implements CommandExecutor {
@@ -41,7 +40,6 @@ public class WhitelistModule extends Module implements CommandExecutor {
     private static final String BUTTON_DECLINE_PREFIX = "wl_decline:";
 
     private final Map<String, WhitelistRequest> requests = new ConcurrentHashMap<>();
-    private final AtomicInteger requestCounter = new AtomicInteger();
 
     private WhitelistListener listener;
     private String whitelistChannelName;
@@ -68,7 +66,7 @@ public class WhitelistModule extends Module implements CommandExecutor {
     protected void onEnable() {
         loadConfiguration();
 
-        PluginCommand cmd = plugin.getCommand("whitelist");
+        PluginCommand cmd = plugin.getCommand("whitelistrequest");
         if (cmd != null) {
             cmd.setExecutor(this);
         }
@@ -159,7 +157,7 @@ public class WhitelistModule extends Module implements CommandExecutor {
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length < 1) {
             if (sender != null) {
-                sender.sendMessage(plugin.getMessageManager().colorize("&eUsage: &f/whitelist <username>"));
+                sender.sendMessage(plugin.getMessageManager().colorize("&eUsage: &f/whitelistrequest <username>"));
             }
             return true;
         }
@@ -232,7 +230,8 @@ public class WhitelistModule extends Module implements CommandExecutor {
             return;
         }
 
-        String requestId = String.valueOf(requestCounter.incrementAndGet());
+        // Random, so buttons from before a restart can never match a newer request
+        String requestId = UUID.randomUUID().toString().substring(0, 8);
         WhitelistRequest request = new WhitelistRequest(
             requestId, username, requesterName, requesterDiscordId);
         requests.put(requestId, request);
@@ -258,8 +257,7 @@ public class WhitelistModule extends Module implements CommandExecutor {
                 return channel;
             }
         }
-        return guild.getTextChannelsByName(whitelistChannelName, true)
-            .stream().findFirst().orElse(null);
+        return plugin.getDiscordManager().findTextChannel(whitelistChannelName);
     }
 
     private EmbedBuilder buildRequestEmbed(WhitelistRequest request) {
@@ -352,9 +350,7 @@ public class WhitelistModule extends Module implements CommandExecutor {
         request.handledBy = event.getMember().getEffectiveName();
 
         if (autoWhitelist) {
-            SchedulerCompat.runTask(plugin, () ->
-                Bukkit.getServer().dispatchCommand(
-                    Bukkit.getConsoleSender(), "whitelist add " + request.username));
+            SchedulerCompat.runTask(plugin, () -> addToWhitelist(request.username));
         }
 
         updateRequestMessage(request);
@@ -369,6 +365,19 @@ public class WhitelistModule extends Module implements CommandExecutor {
         }
 
         info("Whitelist request #" + requestId + " accepted by " + request.handledBy);
+    }
+
+    private void addToWhitelist(String username) {
+        try {
+            // The namespaced form always reaches the server's own command
+            if (Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "minecraft:whitelist add " + username)) {
+                return;
+            }
+        } catch (Exception e) {
+            debug("Vanilla whitelist command failed: " + e.getMessage());
+        }
+        Bukkit.getOfflinePlayer(username).setWhitelisted(true);
+        info("Whitelisted " + username);
     }
 
     private void handleDecline(ButtonInteractionEvent event, String requestId) {
@@ -448,6 +457,10 @@ public class WhitelistModule extends Module implements CommandExecutor {
     protected void onDisable() {
         if (listener != null && plugin.getDiscordManager() != null && plugin.getDiscordManager().isReady()) {
             plugin.getDiscordManager().getJDA().removeEventListener(listener);
+        }
+        PluginCommand cmd = plugin.getCommand("whitelistrequest");
+        if (cmd != null) {
+            cmd.setExecutor(null);
         }
         info("Whitelist module disabled");
     }

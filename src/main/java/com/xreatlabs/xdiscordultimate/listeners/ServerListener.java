@@ -17,7 +17,7 @@ public class ServerListener implements Listener {
         this.plugin = plugin;
     }
     
-    @EventHandler(priority = EventPriority.MONITOR)
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onServerCommand(ServerCommandEvent event) {
         String command = event.getCommand();
 

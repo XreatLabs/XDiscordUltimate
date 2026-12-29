@@ -195,7 +195,7 @@ public class ServerLoggingModule extends Module implements Listener {
         );
     }
     
-    @EventHandler(priority = EventPriority.MONITOR)
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onServerCommand(ServerCommandEvent event) {
         if (!enableCommandLogging) return;
         

@@ -1,6 +1,8 @@
 package com.xreatlabs.xdiscordultimate.modules.welcomedm;
 
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
+import com.xreatlabs.xdiscordultimate.events.PlayerVerifiedEvent;
+import com.xreatlabs.xdiscordultimate.events.XDiscordEventBus;
 import com.xreatlabs.xdiscordultimate.modules.Module;
 import com.xreatlabs.xdiscordultimate.modules.DependsOn;
 import com.xreatlabs.xdiscordultimate.utils.ColorUtils;
@@ -14,7 +16,6 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 
 import java.time.Instant;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -38,11 +39,12 @@ public class WelcomeDMModule extends Module implements Listener {
     private String embedThumbnail;
     private String embedImage;
     private List<String> embedFields;
-    private Set<UUID> sentPlayers;
+    private final Set<UUID> sentPlayers;
+    private final VerifiedListener verifiedListener = new VerifiedListener();
 
     public WelcomeDMModule(XDiscordUltimate plugin) {
         super(plugin);
-        this.sentPlayers = new HashSet<>();
+        this.sentPlayers = java.util.concurrent.ConcurrentHashMap.newKeySet();
     }
 
     @Override
@@ -59,6 +61,7 @@ public class WelcomeDMModule extends Module implements Listener {
     protected void onEnable() {
         loadConfig();
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        XDiscordEventBus.register(verifiedListener);
         info("Welcome DM module enabled (first-join-only=" + sendToFirstJoinOnly
             + ", verified-only=" + sendToVerifiedOnly
             + ", send-to-all=" + sendToAllPlayers + ")");
@@ -66,6 +69,7 @@ public class WelcomeDMModule extends Module implements Listener {
 
     @Override
     protected void onDisable() {
+        XDiscordEventBus.unregister(verifiedListener);
         sentPlayers.clear();
     }
 
@@ -117,6 +121,34 @@ public class WelcomeDMModule extends Module implements Listener {
             embedImage = "";
             embedFields = List.of();
         }
+    }
+
+    /**
+     * New players are not linked yet when they first join, so the DM is sent when they link.
+     */
+    private final class VerifiedListener {
+        @SuppressWarnings("unused") // called by XDiscordEventBus
+        public void onPlayerVerified(PlayerVerifiedEvent event) {
+            Player player = plugin.getServer().getPlayer(event.getPlayerUuid());
+            if (player == null || (sendToFirstJoinOnly && !sendToAllPlayers && !markWelcomed(player))) {
+                return;
+            }
+            attemptSend(player, false);
+        }
+    }
+
+    /**
+     * Remember that a player was welcomed. Returns false if they already were, so
+     * unlinking and linking again does not send a second DM.
+     */
+    private boolean markWelcomed(Player player) {
+        org.bukkit.NamespacedKey key = new org.bukkit.NamespacedKey(plugin, "welcome_dm_sent");
+        org.bukkit.persistence.PersistentDataContainer data = player.getPersistentDataContainer();
+        if (data.has(key, org.bukkit.persistence.PersistentDataType.BYTE)) {
+            return false;
+        }
+        data.set(key, org.bukkit.persistence.PersistentDataType.BYTE, (byte) 1);
+        return true;
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

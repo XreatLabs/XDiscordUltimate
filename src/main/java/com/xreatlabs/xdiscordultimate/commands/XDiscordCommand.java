@@ -130,6 +130,7 @@ public class XDiscordCommand implements CommandExecutor, TabCompleter {
             plugin.getMessageManager().sendMessage(sender, "general.reload-success");
         } catch (Exception e) {
             plugin.getMessageManager().sendMessage(sender, "general.reload-failed");
+            sender.sendMessage(color("&7" + e.getMessage()));
             plugin.getLogger().log(Level.SEVERE, "Failed to reload configuration", e);
         }
     }
@@ -537,7 +538,7 @@ public class XDiscordCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage(color("  <gradient:#FFAA00:#FF5555>▸</gradient> &e/discordconsole <cmd> &8- &7Execute server commands via Discord"));
         sender.sendMessage(color("  <gradient:#FFAA00:#FF5555>▸</gradient> &e/welcomedm &8- &7View your welcome DM message"));
         sender.sendMessage(color("  <gradient:#FFAA00:#FF5555>▸</gradient> &e/ip &8- &7Get the server IP address"));
-        sender.sendMessage(color("  <gradient:#FFAA00:#FF5555>▸</gradient> &e/whitelist &8- &7Manage server whitelist"));
+        sender.sendMessage(color("  <gradient:#FFAA00:#FF5555>▸</gradient> &e/whitelistrequest &8- &7Request whitelist access"));
         sender.sendMessage(color("  <gradient:#FFAA00:#FF5555>▸</gradient> &e/language &8- &7Change your language preference"));
 
         plugin.getMessageManager().sendMessageList(sender, "help.footer");

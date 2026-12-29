@@ -34,6 +34,8 @@ Keys under `messages.embeds` override module embed styling (color, footer, thumb
 ## Notes
 
 - `reloadModule` restarts a module, so Discord resources such as the ticket panel are recreated.
-- A plain `/xdiscord reload` calls each enabled module's `reloadConfig` without restarting it.
+- A plain `/xdiscord reload` applies new settings to every module, starts or stops modules whose `enabled` value changed, and refreshes the slash commands. Most modules restart; those with running sessions, such as tickets and voice channels, keep them.
+- If config.yml has a YAML mistake, the reload reports it and leaves the file untouched.
+- Changing the bot token or guild ID still needs a server restart.
 - Dependencies are checked only at startup; disabling a dependency later does not stop an already enabled module.
 - The console logs "Module disabled in config: <name>" for each module that stays off, which helps when debugging a feature.

@@ -193,18 +193,33 @@ public class ModuleManager {
     }
 
     /**
-     * Reload cached configuration in all modules without restarting them
+     * Apply config changes to all modules: start newly enabled ones, stop newly disabled
+     * ones, and refresh the rest.
      */
     public void reloadModuleConfigs() {
-        for (Module module : modules.values()) {
-            if (module.isEnabled()) {
-                try {
+        boolean modulesChanged = false;
+        for (Map.Entry<String, Module> entry : modules.entrySet()) {
+            Module module = entry.getValue();
+            try {
+                boolean shouldRun = isModuleEnabled(entry.getKey()) && checkDependencies(module);
+                if (module.isEnabled() && !shouldRun) {
+                    module.disable();
+                    modulesChanged = true;
+                } else if (!module.isEnabled() && shouldRun) {
+                    module.start();
+                    modulesChanged = true;
+                } else if (module.isEnabled()) {
                     module.reloadConfig();
-                } catch (Exception e) {
-                    plugin.getLogger().log(Level.SEVERE,
-                        "Error reloading config for module: " + module.getName(), e);
                 }
+            } catch (Exception e) {
+                plugin.getLogger().log(Level.SEVERE,
+                    "Error reloading config for module: " + module.getName(), e);
             }
+        }
+
+        // Slash commands depend on which modules are running
+        if (modulesChanged && plugin.getDiscordManager() != null && plugin.getDiscordManager().isReady()) {
+            plugin.getDiscordManager().refreshSlashCommands();
         }
     }
     

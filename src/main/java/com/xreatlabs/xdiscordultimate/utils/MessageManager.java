@@ -12,6 +12,7 @@ import java.io.File;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.util.*;
+import java.util.function.UnaryOperator;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 
@@ -95,7 +96,7 @@ public class MessageManager {
 
         InputStream defConfigStream = plugin.getResource(LANG_FOLDER + "/" + MESSAGES_PREFIX + DEFAULT_LANGUAGE + ".yml");
         if (defConfigStream != null) {
-            YamlConfiguration defConfig = YamlConfiguration.loadConfiguration(new InputStreamReader(defConfigStream));
+            YamlConfiguration defConfig = YamlConfiguration.loadConfiguration(new InputStreamReader(defConfigStream, java.nio.charset.StandardCharsets.UTF_8));
             messagesConfig.setDefaults(defConfig);
         }
 
@@ -143,7 +144,7 @@ public class MessageManager {
 
         InputStream defConfigStream = plugin.getResource(LANG_FOLDER + "/" + MESSAGES_PREFIX + DEFAULT_LANGUAGE + ".yml");
         if (defConfigStream != null) {
-            YamlConfiguration defConfig = YamlConfiguration.loadConfiguration(new InputStreamReader(defConfigStream));
+            YamlConfiguration defConfig = YamlConfiguration.loadConfiguration(new InputStreamReader(defConfigStream, java.nio.charset.StandardCharsets.UTF_8));
             config.setDefaults(defConfig);
         }
 
@@ -333,23 +334,32 @@ public class MessageManager {
     }
 
     public String getMessage(String path, Map<String, String> placeholders) {
-        String message = getMessage(path);
+        String message = messagesConfig.getString(path);
+        return message == null ? getMessage(path) : fill(message, placeholders, this::colorize);
+    }
 
+    /**
+     * Fill in placeholders and apply colors. Gradients put a color code between all characters, which
+     * breaks up placeholders, so values go in first. Values that contain color codes themselves go in
+     * afterwards, so that player input cannot add colors.
+     */
+    static String fill(String template, Map<String, String> placeholders, UnaryOperator<String> colorize) {
+        String message = template;
         for (Map.Entry<String, String> entry : placeholders.entrySet()) {
-            message = message.replace(entry.getKey(), entry.getValue());
+            String value = entry.getValue();
+            if (value != null && value.matches("[^&§<#]*")) {
+                message = message.replace(entry.getKey(), value);
+            }
         }
-
+        message = colorize.apply(message);
+        for (Map.Entry<String, String> entry : placeholders.entrySet()) {
+            message = message.replace(entry.getKey(), String.valueOf(entry.getValue()));
+        }
         return message;
     }
 
     public String getMessage(UUID playerUuid, String path, Map<String, String> placeholders) {
-        String message = getMessage(playerUuid, path);
-
-        for (Map.Entry<String, String> entry : placeholders.entrySet()) {
-            message = message.replace(entry.getKey(), entry.getValue());
-        }
-
-        return message;
+        return fill(getMessageRaw(playerUuid, path), placeholders, this::colorize);
     }
 
     public String getMessage(String path, String placeholder, String value) {
@@ -397,7 +407,8 @@ public class MessageManager {
         if (player == null || message == null || url == null) return;
         try {
             net.md_5.bungee.api.chat.TextComponent component =
-                new net.md_5.bungee.api.chat.TextComponent(prefix + colorize(message));
+                new net.md_5.bungee.api.chat.TextComponent(
+                    net.md_5.bungee.api.chat.TextComponent.fromLegacyText(prefix + colorize(message)));
             component.setClickEvent(new net.md_5.bungee.api.chat.ClickEvent(
                 net.md_5.bungee.api.chat.ClickEvent.Action.OPEN_URL, url));
             player.spigot().sendMessage(component);

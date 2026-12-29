@@ -76,10 +76,8 @@ public class SupportCommand implements CommandExecutor, TabCompleter {
 
                 String message = String.join(" ", args);
 
+                // The module tells the player once the ticket exists, or why it could not be created
                 ticketModule.createTicket(player, message);
-
-                plugin.getMessageManager().sendSuccess(player, "success.ticket-created");
-                plugin.getMessageManager().sendRawMessage(player, "&7Check Discord for updates on your ticket.");
             })
             .exceptionally(throwable -> {
                 plugin.getLogger().severe("Error checking open tickets count: " + throwable.getMessage());

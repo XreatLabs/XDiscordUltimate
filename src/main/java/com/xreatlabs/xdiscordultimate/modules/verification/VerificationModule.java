@@ -1,5 +1,6 @@
 package com.xreatlabs.xdiscordultimate.modules.verification;
 
+import com.xreatlabs.xdiscordultimate.integrations.LuckPermsBridge;
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
 import com.xreatlabs.xdiscordultimate.database.DatabaseManager;
 import com.xreatlabs.xdiscordultimate.events.PlayerUnlinkedEvent;
@@ -39,10 +40,15 @@ import com.xreatlabs.xdiscordultimate.utils.SchedulerCompat;
 
 public class VerificationModule extends Module {
     
+    /** Button in the welcome message for new Discord members */
+    public static final String VERIFY_BUTTON_ID = "verify_button";
+
     private final Map<String, PendingVerification> pendingVerifications;
     private final Map<UUID, Long> verificationCooldowns;
     private final Map<UUID, Integer> failedAttempts;
     private VerificationListener verificationListener;
+    private org.bukkit.scheduler.BukkitTask checkTask;
+    private org.bukkit.scheduler.BukkitTask cleanupTask;
     
     // Verification settings
     private int kickAfterMinutes;
@@ -92,6 +98,25 @@ public class VerificationModule extends Module {
         info("Verification module enabled - waiting for Discord...");
     }
     
+    /**
+     * Keeps pending codes and lockouts, which a restart would clear.
+     */
+    @Override
+    public void reloadConfig() {
+        loadConfiguration();
+        stopCheckTask();
+        if (kickAfterMinutes > 0) {
+            startVerificationCheckTask();
+        }
+    }
+
+    private void stopCheckTask() {
+        if (checkTask != null) {
+            checkTask.cancel();
+            checkTask = null;
+        }
+    }
+
     @Override
     public void onDiscordReady() {
         if (plugin.getDiscordManager() != null && plugin.getDiscordManager().isReady()) {
@@ -112,6 +137,14 @@ public class VerificationModule extends Module {
             return false;
         }
 
+        sendVerificationCode(event);
+        return true;
+    }
+
+    /**
+     * Reply privately with a new verification code.
+     */
+    private void sendVerificationCode(net.dv8tion.jda.api.interactions.callbacks.IReplyCallback event) {
         event.deferReply(true).queue();
         String discordId = event.getUser().getId();
 
@@ -128,8 +161,11 @@ public class VerificationModule extends Module {
 
             String code = generateVerificationCode(discordId, event.getUser().getName());
             event.getHook().editOriginalEmbeds(EmbedUtils.verificationEmbed(code, codeExpiryMinutes).build()).queue();
+        }).exceptionally(throwable -> {
+            error("Failed to create a verification code", throwable);
+            event.getHook().editOriginal("Could not create a verification code. Please try again later.").queue();
+            return null;
         });
-        return true;
     }
 
     @Override
@@ -160,6 +196,12 @@ public class VerificationModule extends Module {
     protected void onDisable() {
         if (verificationListener != null && plugin.getDiscordManager() != null && plugin.getDiscordManager().isReady()) {
             plugin.getDiscordManager().getJDA().removeEventListener(verificationListener);
+        }
+
+        stopCheckTask();
+        if (cleanupTask != null) {
+            cleanupTask.cancel();
+            cleanupTask = null;
         }
 
         pendingVerifications.clear();
@@ -352,7 +394,7 @@ public class VerificationModule extends Module {
                 // Run on main thread
                 SchedulerCompat.runTask(plugin, () -> {
                     plugin.getMessageManager().sendMessage(player, "verification.success");
-                    player.sendMessage(plugin.getMessageManager().colorize("<gradient:#55FF55:#00AA00>Your account has been linked to Discord user</gradient> &e" + pending.discordName + " &a!"));
+                    player.sendMessage(plugin.getMessageManager().colorize("<gradient:#55FF55:#00AA00>Your account has been linked to Discord user</gradient> &e" + pending.discordName + "&a!"));
                     
                     // Add to verified group if LuckPerms is available
                     if (plugin.getLuckPerms() != null && !verifiedGroup.isEmpty()) {
@@ -373,13 +415,7 @@ public class VerificationModule extends Module {
                     }
 
                     // Sync Discord nickname to Minecraft name (also updates DB)
-                    syncDiscordNickname(pending.discordId, player.getName());
-
-                    // In-game feedback about nickname sync
-                    if (syncNickname) {
-                        player.sendMessage(plugin.getMessageManager().colorize(
-                            "<gradient:#55FF55:#00AA00>✓</gradient> &7Your Discord nickname has been updated to match your Minecraft name"));
-                    }
+                    syncDiscordNickname(pending.discordId, player);
 
                     // Notify in Discord
                     notifyDiscordVerification(pending.discordId, player.getName());
@@ -474,45 +510,24 @@ public class VerificationModule extends Module {
      * Add player to LuckPerms group using the API directly
      */
     private void addToLuckPermsGroup(Player player, String group) {
-        if (!plugin.isLuckPermsEnabled()) {
-            debug("LuckPerms not available, skipping group assignment");
+        if (!plugin.isLuckPermsEnabled() || plugin.getLuckPerms() == null) {
+            debug("LuckPerms not available, skipping group change");
             return;
         }
-
-        try {
-            Object luckPerms = plugin.getLuckPerms();
-            if (luckPerms == null) {
-                debug("LuckPerms reference is null, skipping group assignment");
-                return;
-            }
-
-            // Use the LuckPerms API directly (compileOnly dependency)
-            net.luckperms.api.LuckPerms api = (net.luckperms.api.LuckPerms) luckPerms;
-            net.luckperms.api.model.user.UserManager userManager = api.getUserManager();
-            net.luckperms.api.model.user.User user = userManager.loadUser(player.getUniqueId()).join();
-
-            if (user != null) {
-                // Build the inheritance node for the group
-                net.luckperms.api.node.Node node = net.luckperms.api.node.Node.builder("group." + group).build();
-
-                // Add node to user data
-                user.data().add(node);
-
-                // Save the user
-                userManager.saveUser(user);
-
+        LuckPermsBridge.addToGroup(plugin.getLuckPerms(), player.getUniqueId(), group).whenComplete((done, failure) -> {
+            if (failure != null) {
+                error("Failed to add player to LuckPerms group: " + failure.getMessage(), failure);
+            } else {
                 debug("Added player " + player.getName() + " to LuckPerms group: " + group);
             }
-        } catch (Exception e) {
-            error("Failed to add player to LuckPerms group: " + e.getMessage(), e);
-            debug("LuckPerms group assignment failed, but verification will continue");
-        }
+        });
     }
     
     /**
      * Sync Discord nickname to Minecraft name
      */
-    private void syncDiscordNickname(String discordId, String minecraftName) {
+    private void syncDiscordNickname(String discordId, Player player) {
+        String minecraftName = player.getName();
         if (!syncNickname) {
             debug("Nickname sync disabled in config");
             return;
@@ -556,6 +571,8 @@ public class VerificationModule extends Module {
             guild.modifyNickname(member, minecraftName).queue(
                 success -> {
                     info("Updated Discord nickname for " + discordId + " to '" + minecraftName + "'");
+                    SchedulerCompat.runTask(plugin, () -> player.sendMessage(plugin.getMessageManager().colorize(
+                        "<gradient:#55FF55:#00AA00>✓</gradient> &7Your Discord nickname has been updated to match your Minecraft name")));
                     plugin.getDatabaseManager().updateDiscordName(discordId, minecraftName)
                         .thenAccept(updated -> {
                             if (updated) {
@@ -708,30 +725,17 @@ public class VerificationModule extends Module {
      * Remove a player from a LuckPerms group (offline-safe via UUID).
      */
     private void removeFromLuckPermsGroup(UUID playerUuid, String group) {
-        if (!plugin.isLuckPermsEnabled()) {
-            debug("LuckPerms not available, skipping group removal");
+        if (!plugin.isLuckPermsEnabled() || plugin.getLuckPerms() == null) {
+            debug("LuckPerms not available, skipping group change");
             return;
         }
-        try {
-            Object luckPerms = plugin.getLuckPerms();
-            if (luckPerms == null) {
-                debug("LuckPerms reference is null, skipping group removal");
-                return;
-            }
-
-            net.luckperms.api.LuckPerms api = (net.luckperms.api.LuckPerms) luckPerms;
-            net.luckperms.api.model.user.UserManager userManager = api.getUserManager();
-            net.luckperms.api.model.user.User user = userManager.loadUser(playerUuid).join();
-
-            if (user != null) {
-                net.luckperms.api.node.Node node = net.luckperms.api.node.Node.builder("group." + group).build();
-                user.data().remove(node);
-                userManager.saveUser(user);
+        LuckPermsBridge.removeFromGroup(plugin.getLuckPerms(), playerUuid, group).whenComplete((done, failure) -> {
+            if (failure != null) {
+                error("Failed to remove player from LuckPerms group: " + failure.getMessage(), failure);
+            } else {
                 debug("Removed player " + playerUuid + " from LuckPerms group: " + group);
             }
-        } catch (Exception e) {
-            error("Failed to remove player from LuckPerms group: " + e.getMessage(), e);
-        }
+        });
     }
 
     /**
@@ -801,7 +805,7 @@ public class VerificationModule extends Module {
      * Start task to check for unverified players
      */
     private void startVerificationCheckTask() {
-        new BukkitRunnable() {
+        checkTask = new BukkitRunnable() {
             @Override
             public void run() {
                 if (!whitelistMode) return;
@@ -810,8 +814,8 @@ public class VerificationModule extends Module {
                     if (!plugin.getAdminUtils().isVerified(player) && 
                         !plugin.getAdminUtils().canBypassVerification(player)) {
                         
-                        plugin.getMessageManager().sendWarning(player, 
-                            "You must verify your Discord account to continue playing!");
+                        plugin.getMessageManager().sendRawMessage(player,
+                            "&eYou must verify your Discord account to continue playing!");
                         player.sendMessage(plugin.getMessageManager().colorize("&e1. &7Use &b/verify &7in Discord to get a code"));
                         player.sendMessage(plugin.getMessageManager().colorize("&e2. &7Use &b/verify <code> &7in Minecraft to complete"));
                     }
@@ -824,7 +828,7 @@ public class VerificationModule extends Module {
      * Start task to clean up expired codes
      */
     private void startCodeCleanupTask() {
-        new BukkitRunnable() {
+        cleanupTask = new BukkitRunnable() {
             @Override
             public void run() {
                 long now = System.currentTimeMillis();
@@ -857,6 +861,12 @@ public class VerificationModule extends Module {
             if (event.getAuthor().isBot()) return;
 
             String message = event.getMessage().getContentRaw();
+            // In a server, prefixed commands go through handleTextCommand. Answering here as well
+            // would create a second code and make the first one invalid.
+            if (event.isFromGuild()
+                && message.startsWith(plugin.getConfig().getString("discord.text-command-prefix", "!"))) {
+                return;
+            }
             if (message.equalsIgnoreCase("!verify") || message.equalsIgnoreCase("/verify")) {
                 String userId = event.getAuthor().getId();
                 String userName = event.getAuthor().getName();
@@ -885,6 +895,13 @@ public class VerificationModule extends Module {
                 event.getMessage().replyEmbeds(embed.build()).queue();
 
                 info("Generated verification code for Discord user " + userName + " (" + userId + ")");
+            }
+        }
+
+        @Override
+        public void onButtonInteraction(net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent event) {
+            if (VERIFY_BUTTON_ID.equals(event.getComponentId())) {
+                sendVerificationCode(event);
             }
         }
 

@@ -18,8 +18,8 @@ All permission nodes are defined in `plugin.yml`. Defaults use the standard Bukk
 | `xdiscord.bypass.verification` | Bypass the Discord verification requirement | false |
 | `xdiscord.ip` | View the server address with `/ip` | true |
 | `xdiscord.ip.admin` | Set the server address with `/ip set <address>` | op |
-| `xdiscord.whitelist` | Request whitelist access with `/whitelist` | true |
-| `xdiscord.bypass.filter` | Bypass the chat filter | false |
+| `xdiscord.whitelist` | Request whitelist access with `/whitelistrequest` | true |
+| `xdiscord.bypass.filter` | Bypass the chat filter and spam check. Included in `xdiscord.*`, so operators have it | false |
 | `xdiscord.language` | Change your language preference with `/language` | true |
 
 ## Notes

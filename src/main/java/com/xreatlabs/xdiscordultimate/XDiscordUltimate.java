@@ -63,7 +63,12 @@ public class XDiscordUltimate extends JavaPlugin {
             return;
         }
 
+        boolean newInstall = !new File(getDataFolder(), "config.yml").exists();
         saveDefaultConfig();
+        if (newInstall) {
+            BundledAdminCleaner.markDone(this);
+        }
+        BundledAdminCleaner.clean(this);
         configManager = new ConfigManager(this);
         messageManager = new MessageManager(this);
 
@@ -226,19 +231,46 @@ public class XDiscordUltimate extends JavaPlugin {
     }
     
     
+    /**
+     * Save the config, unless the file on disk has a YAML mistake. Bukkit loads a broken file as an
+     * empty config, so saving would replace all of the user's settings.
+     */
+    @Override
+    public void saveConfig() {
+        String problem = findConfigError();
+        if (problem != null) {
+            getLogger().severe("Not saving config.yml because it contains a mistake: " + problem);
+            return;
+        }
+        super.saveConfig();
+    }
+
+    private String findConfigError() {
+        File file = new File(getDataFolder(), "config.yml");
+        if (!file.exists()) return null;
+        try {
+            new org.bukkit.configuration.file.YamlConfiguration().load(file);
+            return null;
+        } catch (Exception e) {
+            return e.getMessage();
+        }
+    }
+
     public void reload() {
+        String problem = findConfigError();
+        if (problem != null) {
+            throw new IllegalStateException("config.yml contains a mistake: " + problem);
+        }
         reloadConfig();
+        BundledAdminCleaner.clean(this);
         configManager.reload();
         messageManager.reload();
+        adminUtils.reload();
         moduleManager.reloadModuleConfigs();
 
         if (discordManager != null && discordManager.isReady()) {
             discordManager.updateActivity();
             getLogger().info("Discord bot activity updated.");
-        }
-
-        if (adminUtils != null) {
-            adminUtils.reload();
         }
 
         getLogger().info("Configuration reloaded!");

@@ -76,6 +76,17 @@ public class VoiceChannelModule extends Module {
         cleanupDynamicChannels();
     }
 
+    /**
+     * A restart would delete voice rooms that people are using.
+     */
+    @Override
+    public void reloadConfig() {
+        loadConfiguration();
+        if (isDiscordReady()) {
+            startUpdateTask();
+        }
+    }
+
     @Override
     public void onDiscordReady() {
         if (plugin.getDiscordManager() != null && plugin.getDiscordManager().isReady()) {

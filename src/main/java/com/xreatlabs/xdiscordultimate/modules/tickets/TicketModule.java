@@ -159,6 +159,7 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
     private final Map<String, Ticket> activeTickets = new ConcurrentHashMap<>();
     private final Map<String, String> channelToTicket = new ConcurrentHashMap<>();
     private final Map<String, Integer> userTicketCount = new ConcurrentHashMap<>();
+    private org.bukkit.scheduler.BukkitTask autoCloseTask;
     
     public TicketModule(XDiscordUltimate plugin) {
         super(plugin);
@@ -931,12 +932,21 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
         if (listener != null && plugin.getDiscordManager() != null && plugin.getDiscordManager().isReady()) {
             plugin.getDiscordManager().getJDA().removeEventListener(listener);
         }
-        org.bukkit.event.inventory.InventoryClickEvent.getHandlerList().unregister(this);
-        org.bukkit.event.inventory.InventoryCloseEvent.getHandlerList().unregister(this);
+        if (autoCloseTask != null) {
+            autoCloseTask.cancel();
+            autoCloseTask = null;
+        }
+        for (java.util.UUID viewer : new ArrayList<>(openGuis.keySet())) {
+            Player player = Bukkit.getPlayer(viewer);
+            if (player != null) player.closeInventory();
+        }
         openGuis.clear();
         
-        // Save active tickets
+        // Save active tickets, then forget them so enabling again does not count them twice
         saveActiveTickets();
+        activeTickets.clear();
+        channelToTicket.clear();
+        userTicketCount.clear();
         
         info("Ticket module disabled");
     }
@@ -1226,11 +1236,16 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
                     return;
                 }
 
-                // Create ticket in Discord
-                createDiscordTicket(userId, player.getName(), subject, priority, finalType);
+                Guild guild = plugin.getDiscordManager() == null || !plugin.getDiscordManager().isReady()
+                    ? null : plugin.getDiscordManager().getMainGuild();
+                if (guild == null || guild.getMemberById(userId) == null) {
+                    SchedulerCompat.runTask(plugin, () ->
+                        plugin.getMessageManager().sendError(player, "errors.ticket-create-failed"));
+                    return;
+                }
 
-                SchedulerCompat.runTask(plugin, () ->
-                    plugin.getMessageManager().sendSuccess(player, "success.ticket-created"));
+                // Create ticket in Discord. The player is told when the channel exists.
+                createDiscordTicket(userId, player.getName(), subject, priority, finalType);
             })
             .exceptionally(throwable -> {
                 SchedulerCompat.runTask(plugin, () ->
@@ -1749,8 +1764,9 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
             inventory.setItem(slots[i], item);
         }
 
-        openGuis.put(player.getUniqueId(), types.subList(0, limit));
+        // Opening it closes any other inventory first, so register the menu afterwards
         player.openInventory(inventory);
+        openGuis.put(player.getUniqueId(), types.subList(0, limit));
     }
 
     @org.bukkit.event.EventHandler
@@ -1759,10 +1775,7 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
         Player player = (Player) event.getWhoClicked();
         List<TicketType> types = openGuis.get(player.getUniqueId());
         if (types == null) return;
-        if (event.getClickedInventory() == null
-            || !event.getClickedInventory().equals(event.getView().getTopInventory())) {
-            return;
-        }
+        // Cancel everything while the menu is open: shift-clicks move items out of the player's own inventory
         event.setCancelled(true);
 
         int[] slots = {10, 11, 12, 13, 14};
@@ -1779,6 +1792,13 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
         openGuis.remove(player.getUniqueId());
         player.closeInventory();
         createTicket(player, type.subject, TicketPriority.MEDIUM, type);
+    }
+
+    @org.bukkit.event.EventHandler
+    public void onGuiDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
+        if (openGuis.containsKey(event.getWhoClicked().getUniqueId())) {
+            event.setCancelled(true);
+        }
     }
 
     @org.bukkit.event.EventHandler
@@ -1802,9 +1822,13 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
         @Override
         public void onButtonInteraction(ButtonInteractionEvent event) {
             String buttonId = event.getComponentId();
-            Member member = event.getMember();
-            
-            if (member == null) return;
+
+            // Feedback buttons are pressed in DMs, where there is no member
+            if (buttonId.startsWith("feedback:")) {
+                handleFeedback(event, buttonId);
+                return;
+            }
+            if (event.getMember() == null) return;
 
             if (buttonId.startsWith("create_ticket")) {
                 String typeId = buttonId.contains(":")
@@ -1815,8 +1839,6 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
                 handleCloseTicket(event);
             } else if (buttonId.equals("claim_ticket")) {
                 handleClaimTicket(event);
-            } else if (buttonId.startsWith("feedback:")) {
-                handleFeedback(event, buttonId);
             }
         }
         
@@ -2061,7 +2083,10 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
         ticket.closeReason = reason;
 
         channelToTicket.remove(ticket.channelId);
-        userTicketCount.merge(ticket.userId, -1, Integer::sum);
+        // Tickets recovered from the database have no Discord user if the account was unlinked
+        if (ticket.userId != null) {
+            userTicketCount.merge(ticket.userId, -1, Integer::sum);
+        }
         saveActiveTickets();
 
         // Close ticket in database
@@ -2108,7 +2133,7 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
             }
         }
 
-        if (feedbackEnabled) {
+        if (feedbackEnabled && ticket.userId != null) {
             sendFeedbackPrompt(ticket, reason);
         }
 
@@ -2243,7 +2268,10 @@ public class TicketModule extends Module implements org.bukkit.event.Listener {
     }
 
     private void startAutoCloseTask() {
-        SchedulerCompat.runTaskTimerAsync(plugin, () -> {
+        if (autoCloseTask != null) {
+            autoCloseTask.cancel();
+        }
+        autoCloseTask = SchedulerCompat.runTaskTimerAsync(plugin, () -> {
             long warningMillis = (long) autoCloseWarningMinutes * 60 * 1000L;
             long currentTime = System.currentTimeMillis();
 

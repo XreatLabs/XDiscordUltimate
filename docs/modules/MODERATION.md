@@ -14,16 +14,16 @@ Keys under `features.moderation`:
 | `sync-mutes` | `false` | Sync mutes: Discord timeouts and the muted role mute the player in Minecraft chat. |
 | `muted-role` | `"Muted"` | Role ID (preferred) or name used for permanent mute sync. |
 | `log-channel` | `"mod-logs"` | Channel for moderation logs. |
-| `auto-moderate` | `true` | Enables the chat filter and Minecraft command logging. |
+| `auto-moderate` | `true` | Enables the chat filter, spam check and Minecraft command logging. |
 | `report-cooldown-minutes` | `5` | Cooldown between `/report` uses. |
 | `require-verification-for-reports` | `true` | Only verified players can report. |
-| `filter-words` | list | Blocked words. Entries starting with `regex:` are treated as regular expressions. |
+| `filter-words` | list | Blocked words. Matches whole words and common endings (`-s`, `-es`, `-ed`, `-er`, `-ers`, `-ing`); `*` matches part of a word (`word*`). Entries starting with `regex:` are regular expressions. |
 
 ## Chat filter behavior (auto-moderate)
 
 A message is cancelled when it contains a filter word, six or more repeated letters (for example `aaaaaa`), or is longer than 5 characters and more than 70 percent uppercase. Filtered messages are logged to console, the database, and the Discord moderation channel.
 
-Spam detection runs independently of `auto-moderate`: a repeated message, or more than 3 messages within 1.5 seconds, is cancelled with a warning.
+Spam detection also needs `auto-moderate`: a repeated message, or more than 3 messages within 1.5 seconds, is cancelled with a warning.
 
 ## Command logging
 
@@ -39,7 +39,8 @@ With `auto-moderate` enabled, `/ban`, `/tempban`, `/ban-ip`, `/kick`, `/mute`, `
 
 ## Notes
 
-- The filter applies to every player; there is no permission bypass for chat filtering in this version.
+- Players with `xdiscord.bypass.filter` skip the filter and the spam check. The node is part of `xdiscord.*`, so operators have it.
+- Mutes created by a Discord timeout end when the timeout ends.
 - Moderation history and muted players are persisted and reloaded when the module is enabled.
 - Discord bans are applied as Minecraft name bans with the reason "Discord Ban Sync".
 - Invalid or empty filter-word entries and duplicate punishment handlers are the usual cause of a noisy log channel; verify your list first.

@@ -5,6 +5,8 @@ import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEve
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
 import net.dv8tion.jda.api.interactions.commands.build.SlashCommandData;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
 
 import java.util.Collections;
 import java.util.List;
@@ -43,9 +45,13 @@ public abstract class Module {
 
         try {
             onDisable();
-            enabled = false;
         } catch (Exception e) {
             plugin.getLogger().log(Level.SEVERE, "Failed to disable module " + getName(), e);
+        } finally {
+            enabled = false;
+            if (this instanceof Listener) {
+                HandlerList.unregisterAll((Listener) this);
+            }
         }
     }
 
@@ -68,14 +74,36 @@ public abstract class Module {
         return false;
     }
 
+    /**
+     * Restart the module, including its connection to Discord.
+     */
     public void reload() {
         if (enabled) {
             disable();
-            enable();
+            start();
         }
     }
 
+    /**
+     * Enable the module while the plugin is already running.
+     */
+    void start() {
+        enable();
+        if (enabled && isDiscordReady()) {
+            onDiscordReady();
+        }
+    }
+
+    /**
+     * Apply config changes. Restarts the module by default; modules that would lose
+     * state in a restart override this.
+     */
     public void reloadConfig() {
+        reload();
+    }
+
+    protected boolean isDiscordReady() {
+        return plugin.getDiscordManager() != null && plugin.getDiscordManager().isReady();
     }
 
     public boolean isEnabled() {

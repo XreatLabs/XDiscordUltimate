@@ -26,6 +26,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import com.xreatlabs.xdiscordultimate.utils.SchedulerCompat;
+import com.xreatlabs.xdiscordultimate.utils.StatisticTotals;
 
 public class PlayerStatsModule extends Module implements Listener {
 
@@ -53,7 +54,7 @@ public class PlayerStatsModule extends Module implements Listener {
         Map.entry("advancements", "🏆 Advancements")
     );
 
-    private static final long CACHE_TTL_MS = 5_000L;
+    private static final long CACHE_TTL_MS = 30_000L;
 
     private final Map<String, Boolean> statEnabled = new LinkedHashMap<>();
     private final Map<String, String> statLabels = new LinkedHashMap<>();
@@ -269,19 +270,20 @@ public class PlayerStatsModule extends Module implements Listener {
         long playtimeTicks = getStatistic(player, Statistic.PLAY_ONE_MINUTE);
         long playtimeMinutes = playtimeTicks / 20 / 60;
 
+        StatisticTotals totals = StatisticTotals.of(player);
         Map<String, Long> values = new LinkedHashMap<>();
         values.put("kills", (long) kills);
         values.put("deaths", (long) deaths);
         values.put("mob-kills", (long) mobKills);
         values.put("playtime", playtimeMinutes);
-        values.put("blocks-broken", (long) getStatistic(player, Statistic.MINE_BLOCK));
-        values.put("blocks-placed", (long) getStatistic(player, Statistic.USE_ITEM));
+        values.put("blocks-broken", totals.blocksMined);
+        values.put("blocks-placed", totals.blocksPlaced);
         values.put("damage-dealt", getStatistic(player, Statistic.DAMAGE_DEALT) / 10L);
         values.put("damage-taken", getStatistic(player, Statistic.DAMAGE_TAKEN) / 10L);
         values.put("distance-walked", (long) getStatistic(player, Statistic.WALK_ONE_CM));
         values.put("jumps", (long) getStatistic(player, Statistic.JUMP));
         values.put("fish-caught", (long) getStatistic(player, Statistic.FISH_CAUGHT));
-        values.put("items-crafted", (long) getStatistic(player, Statistic.CRAFT_ITEM));
+        values.put("items-crafted", totals.itemsCrafted);
         values.put("advancements", countAdvancements(player));
 
         return new PlayerStats(player.getName(), player.getUniqueId(), kills, deaths, mobKills,
@@ -300,17 +302,11 @@ public class PlayerStatsModule extends Module implements Listener {
 
     public PlayerStats getStats(String playerName) {
         OfflinePlayer player = Bukkit.getOfflinePlayer(playerName);
-        if (player == null || !player.hasPlayedBefore()) {
-            return null;
-        }
         return getStats(player);
     }
 
     public PlayerStats getStats(UUID uuid) {
         OfflinePlayer player = Bukkit.getOfflinePlayer(uuid);
-        if (player == null || !player.hasPlayedBefore()) {
-            return null;
-        }
         return getStats(player);
     }
 

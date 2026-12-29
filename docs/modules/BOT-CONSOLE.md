@@ -36,6 +36,8 @@ Text equivalents in the console channel: `!console`, `!server`, `!game`, `!sessi
 
 ## Notes
 
+- Commands reply with the output they print to the console, cut to fit one Discord message.
+- Login and private message commands are redacted from the stream.
 - Keep the console channel private; it exposes raw console output.
 - Admin status is re-checked on every text command, so removing an ID from `adminIDs` takes effect immediately.
 - `/session stop` returns a transcript of console activity captured during the session.

@@ -23,7 +23,7 @@ import com.xreatlabs.xdiscordultimate.utils.SchedulerCompat;
 
 public class ActivityRolesModule extends Module implements Listener {
 
-    private final List<ActivityTier> tiers = new ArrayList<>();
+    private volatile List<ActivityTier> tiers = new ArrayList<>();
     private int syncInterval;
     private boolean removeOldRoles;
     private boolean announcePromotion;
@@ -58,8 +58,16 @@ public class ActivityRolesModule extends Module implements Listener {
         }
         PlayerJoinEvent.getHandlerList().unregister(this);
         PlayerQuitEvent.getHandlerList().unregister(this);
-        tiers.clear();
+        tiers = new ArrayList<>();
         lastTierCache.clear();
+    }
+
+    @Override
+    public void reloadConfig() {
+        loadConfiguration();
+        if (isDiscordReady()) {
+            startSyncTask();
+        }
     }
 
     @Override
@@ -71,7 +79,8 @@ public class ActivityRolesModule extends Module implements Listener {
     }
 
     private void loadConfiguration() {
-        tiers.clear();
+        // Built separately, because the sync task reads the current list on another thread
+        List<ActivityTier> tiers = new ArrayList<>();
 
         syncInterval = getConfig().getInt("sync-interval", 300);
         removeOldRoles = getConfig().getBoolean("remove-old-roles", true);
@@ -101,6 +110,7 @@ public class ActivityRolesModule extends Module implements Listener {
         }
 
         tiers.sort((a, b) -> Long.compare(b.minHours, a.minHours));
+        this.tiers = tiers;
     }
 
     private void startSyncTask() {

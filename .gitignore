@@ -1,8 +1,5 @@
-gradle
 build
 .gradle
-gradlew
-gradlew.bat
 .env
 .omc/
 DROID_ACP_PROJECT_REPORT.md

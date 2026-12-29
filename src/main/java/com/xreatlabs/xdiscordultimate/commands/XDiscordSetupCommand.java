@@ -5,21 +5,20 @@ import com.xreatlabs.xdiscordultimate.utils.ColorUtils;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
-import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.conversations.*;
 import org.bukkit.entity.Player;
-
-import java.util.HashMap;
-import java.util.Map;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
+import org.bukkit.event.server.ServerCommandEvent;
 
 public class XDiscordSetupCommand implements CommandExecutor {
 
     private final XDiscordUltimate plugin;
-    private final Map<CommandSender, SetupSession> activeSessions;
 
     public XDiscordSetupCommand(XDiscordUltimate plugin) {
         this.plugin = plugin;
-        this.activeSessions = new HashMap<>();
     }
 
     @Override
@@ -44,112 +43,52 @@ public class XDiscordSetupCommand implements CommandExecutor {
         sender.sendMessage(color("<gradient:#55FFFF:#5555FF>━━━━━━━━━━━━━━━━━━━━━━━━━━━━</gradient>"));
         sender.sendMessage("");
 
-        if (sender instanceof ConsoleCommandSender) {
-            sender.sendMessage(color("&eStep 1/3: Enter your Discord Bot Token:"));
-            activeSessions.put(sender, new SetupSession(sender, SetupStep.BOT_TOKEN));
-        } else if (sender instanceof Player) {
+        // Players and the console both support conversations; command blocks and RCON do not
+        if (!(sender instanceof Conversable)) {
+            sender.sendMessage(color("&cRun this command in-game or from the server console."));
+        } else {
+            Listener consoleInput = sender instanceof Player ? null : new ConsoleAnswers((Conversable) sender);
+            if (consoleInput != null) {
+                plugin.getServer().getPluginManager().registerEvents(consoleInput, plugin);
+            }
             ConversationFactory factory = new ConversationFactory(plugin)
-                .withModality(true)
+                .withModality(sender instanceof Player)
                 .withPrefix(new SetupPrefix())
                 .withFirstPrompt(new BotTokenPrompt())
                 .withEscapeSequence("cancel")
                 .withLocalEcho(false)
-                .withTimeout(60)
+                .withTimeout(300)
                 .addConversationAbandonedListener(event -> {
+                    if (consoleInput != null) {
+                        HandlerList.unregisterAll(consoleInput);
+                    }
                     if (!event.gracefulExit()) {
                         sender.sendMessage(color("&cSetup cancelled or timed out."));
                     }
                 });
-            factory.buildConversation((Player) sender).begin();
+            factory.buildConversation((Conversable) sender).begin();
         }
     }
 
-    public boolean handleConsoleInput(CommandSender sender, String input) {
-        SetupSession session = activeSessions.get(sender);
-        if (session == null) {
-            return false;
+    /**
+     * Paper runs every console line as a command, even during a conversation, so the answers have
+     * to be picked up here. Cancelling also keeps the bot token away from command logging.
+     */
+    private static final class ConsoleAnswers implements Listener {
+        private final Conversable console;
+
+        ConsoleAnswers(Conversable console) {
+            this.console = console;
         }
 
-        if (input.equalsIgnoreCase("cancel")) {
-            sender.sendMessage(color("&cSetup cancelled."));
-            activeSessions.remove(sender);
-            return true;
-        }
-
-        switch (session.getCurrentStep()) {
-            case BOT_TOKEN:
-                if (validateBotToken(sender, input)) {
-                    session.setBotToken(input);
-                    sender.sendMessage(color("&eStep 2/3: Enter your Guild ID (Server ID):"));
-                    session.setCurrentStep(SetupStep.GUILD_ID);
-                }
-                break;
-
-            case GUILD_ID:
-                if (validateSnowflakeId(sender, input, "Guild ID")) {
-                    session.setGuildId(input);
-                    sender.sendMessage(color("&eStep 3/3: Enter your Chat Channel ID:"));
-                    session.setCurrentStep(SetupStep.CHAT_CHANNEL_ID);
-                }
-                break;
-
-            case CHAT_CHANNEL_ID:
-                if (validateSnowflakeId(sender, input, "Chat Channel ID")) {
-                    session.setChatChannelId(input);
-                    saveConfiguration(sender, session);
-                    activeSessions.remove(sender);
-                }
-                break;
-        }
-        return true;
-    }
-
-    private boolean validateBotToken(CommandSender sender, String token) {
-        if (token == null || token.trim().isEmpty()) {
-            sender.sendMessage(color("&cBot token cannot be empty! Please try again."));
-            sender.sendMessage(color("&eEnter your Discord Bot Token:"));
-            return false;
-        }
-        return true;
-    }
-
-    private boolean validateSnowflakeId(CommandSender sender, String id, String fieldName) {
-        if (id == null || id.trim().isEmpty()) {
-            sender.sendMessage(color("&c" + fieldName + " cannot be empty! Please try again."));
-            sender.sendMessage(color("&eEnter your " + fieldName + ":"));
-            return false;
-        }
-        if (!id.matches("\\d{17,20}")) {
-            sender.sendMessage(color("&cInvalid " + fieldName + "! Must be a numeric ID (17-20 digits)."));
-            sender.sendMessage(color("&7Tip: Enable Developer Mode in Discord Settings, then right-click and Copy ID."));
-            sender.sendMessage(color("&eEnter your " + fieldName + ":"));
-            return false;
-        }
-        return true;
-    }
-
-    private void saveConfiguration(CommandSender sender, SetupSession session) {
-        try {
-            plugin.getConfig().set("discord.bot-token", session.getBotToken());
-            plugin.getConfig().set("discord.guild-id", session.getGuildId());
-            plugin.getConfig().set("discord.channels.chat", session.getChatChannelId());
-            plugin.getConfig().set("features.chat-bridge.chat-channel-id", session.getChatChannelId());
-            plugin.saveConfig();
-
-            sender.sendMessage(color("<gradient:#55FF55:#00AA00>━━━ Setup Complete! ━━━</gradient>"));
-            sender.sendMessage(color("&aConfiguration saved successfully!"));
-            sender.sendMessage(color("&7Bot Token: &f***" + (session.getBotToken().length() > 10 ? session.getBotToken().substring(session.getBotToken().length() - 6) : "***")));
-            sender.sendMessage(color("&7Guild ID: &f" + session.getGuildId()));
-            sender.sendMessage(color("&7Chat Channel ID: &f" + session.getChatChannelId()));
-            sender.sendMessage("");
-            sender.sendMessage(color("&eNext steps:"));
-            sender.sendMessage(color("  1. Restart the server or use /xdiscord reload"));
-            sender.sendMessage(color("  2. Verify the bot connects successfully"));
-            sender.sendMessage(color("  3. Use /xdiscord status to check connection"));
-            sender.sendMessage(color("<gradient:#55FF55:#00AA00>━━━━━━━━━━━━━━━━━━━━━━━━━</gradient>"));
-        } catch (Exception e) {
-            sender.sendMessage(color("&cFailed to save configuration: " + e.getMessage()));
-            plugin.getLogger().severe("Failed to save setup configuration: " + e.getMessage());
+        @EventHandler(priority = EventPriority.LOWEST)
+        public void onConsoleLine(ServerCommandEvent event) {
+            if (event.getSender() != console || !console.isConversing()) return;
+            String line = event.getCommand().trim();
+            // Hosting panels stop the server by typing this into the console
+            if (line.equalsIgnoreCase("stop") || line.equalsIgnoreCase("restart")) return;
+            event.setCancelled(true);
+            console.acceptConversationInput(line);
         }
     }
 
@@ -158,57 +97,6 @@ public class XDiscordSetupCommand implements CommandExecutor {
     }
 
     private static final String SNOWFLAKE_PATTERN = "\\d{17,20}";
-
-    private static class SetupSession {
-        private final CommandSender sender;
-        private SetupStep currentStep;
-        private String botToken;
-        private String guildId;
-        private String chatChannelId;
-
-        SetupSession(CommandSender sender, SetupStep initialStep) {
-            this.sender = sender;
-            this.currentStep = initialStep;
-        }
-
-        SetupStep getCurrentStep() {
-            return currentStep;
-        }
-
-        void setCurrentStep(SetupStep step) {
-            this.currentStep = step;
-        }
-
-        String getBotToken() {
-            return botToken;
-        }
-
-        void setBotToken(String botToken) {
-            this.botToken = botToken;
-        }
-
-        String getGuildId() {
-            return guildId;
-        }
-
-        void setGuildId(String guildId) {
-            this.guildId = guildId;
-        }
-
-        String getChatChannelId() {
-            return chatChannelId;
-        }
-
-        void setChatChannelId(String chatChannelId) {
-            this.chatChannelId = chatChannelId;
-        }
-    }
-
-    private enum SetupStep {
-        BOT_TOKEN,
-        GUILD_ID,
-        CHAT_CHANNEL_ID
-    }
 
     private static class SetupPrefix implements ConversationPrefix {
         @Override
@@ -237,7 +125,7 @@ public class XDiscordSetupCommand implements CommandExecutor {
 
         @Override
         protected Prompt acceptValidatedInput(ConversationContext context, String input) {
-            context.setSessionData("botToken", input);
+            context.setSessionData("botToken", input.trim());
             return new GuildIdPrompt();
         }
     }
@@ -325,7 +213,7 @@ public class XDiscordSetupCommand implements CommandExecutor {
                 context.getForWhom().sendRawMessage(color("&7Chat Channel ID: &f" + chatChannelId));
                 context.getForWhom().sendRawMessage(color(""));
                 context.getForWhom().sendRawMessage(color("&eNext steps:"));
-                context.getForWhom().sendRawMessage(color("  1. Restart the server or use /xdiscord reload"));
+                context.getForWhom().sendRawMessage(color("  1. Restart the server to connect the bot"));
                 context.getForWhom().sendRawMessage(color("  2. Verify the bot connects successfully"));
                 context.getForWhom().sendRawMessage(color("  3. Use /xdiscord status to check connection"));
                 context.getForWhom().sendRawMessage(color("<gradient:#55FF55:#00AA00>━━━━━━━━━━━━━━━━━━━━━━━━━</gradient>"));

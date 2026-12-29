@@ -1,6 +1,7 @@
 package com.xreatlabs.xdiscordultimate.listeners;
 
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
+import com.xreatlabs.xdiscordultimate.utils.ChatFilter;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -11,13 +12,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.regex.Pattern;
 
 public class ChatListener implements Listener {
 
     private final XDiscordUltimate plugin;
-    private List<String> filterWords;
-    private final Pattern urlPattern;
+    private volatile List<String> filterWords;
+    private volatile ChatFilter filter;
 
     // Spam detection
     private final Map<UUID, Long> lastMessageTime = new ConcurrentHashMap<>();
@@ -26,17 +26,19 @@ public class ChatListener implements Listener {
 
     public ChatListener(XDiscordUltimate plugin) {
         this.plugin = plugin;
-        this.filterWords = null; // Lazy load from config
-        this.urlPattern = Pattern.compile("https?://\\S+", Pattern.CASE_INSENSITIVE);
     }
 
     /**
-     * Lazily load filter words from config to avoid race condition during plugin startup
+     * Get the filter for the current config, compiling it again only when the words changed
      */
-    private void loadFilterWords() {
-        if (filterWords == null) {
-            filterWords = plugin.getConfig().getStringList("features.moderation.filter-words");
+    private ChatFilter getFilter() {
+        List<String> words = plugin.getConfig().getStringList("features.moderation.filter-words");
+        if (!words.equals(filterWords)) {
+            filter = new ChatFilter(words, invalid ->
+                plugin.getLogger().warning("Ignoring invalid chat filter entry: " + invalid));
+            filterWords = words;
         }
+        return filter;
     }
     
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -44,9 +46,6 @@ public class ChatListener implements Listener {
         Player player = event.getPlayer();
         String message = event.getMessage();
 
-        // Reload filter words from config on each chat event (ensures config is loaded)
-        loadFilterWords();
-        
         // Update message count in stats (fire-and-forget, must not block the chat event)
         plugin.getDatabaseManager().updatePlayerStats(player.getUniqueId(), "messages_sent", 1)
             .exceptionally(throwable -> {
@@ -54,14 +53,14 @@ public class ChatListener implements Listener {
                 return null;
             });
 
-        // Check for auto-moderation if enabled
-        if (plugin.getConfigManager().isSubFeatureEnabled("moderation", "auto-moderate")) {
+        // Auto-moderation: chat filter and spam check
+        boolean moderate = plugin.getConfigManager().isFeatureEnabled("moderation")
+            && plugin.getConfigManager().isSubFeatureEnabled("moderation", "auto-moderate")
+            && !player.hasPermission("xdiscord.bypass.filter");
+        if (moderate) {
             if (shouldFilterMessage(message, player)) {
                 event.setCancelled(true);
                 plugin.getMessageManager().sendError(player, "chat.filtered");
-
-                // Debug log: filter blocked a message
-                plugin.getLogger().info("[CHAT FILTER] Blocked message from " + player.getName() + ": " + message);
 
                 // Log the filtered message
                 plugin.getLogger().warning("Filtered message from " + player.getName() + ": " + message);
@@ -73,7 +72,7 @@ public class ChatListener implements Listener {
         }
 
         // Check for spam detection
-        if (isSpamMessage(player, message)) {
+        if (moderate && isSpamMessage(player, message)) {
             event.setCancelled(true);
             plugin.getMessageManager().sendError(player, "chat.spam-warning");
             return;
@@ -87,25 +86,8 @@ public class ChatListener implements Listener {
      * Check if a message should be filtered
      */
     private boolean shouldFilterMessage(String message, Player player) {
-        // No bypass for players - the filter applies to everyone for consistent moderation
-        // Only console commands bypass the filter
-
-        String lowerMessage = message.toLowerCase();
-        
-        // Check filter words
-        for (String word : filterWords) {
-            if (word.startsWith("regex:")) {
-                // Regex pattern
-                String pattern = word.substring(6);
-                if (message.matches(pattern)) {
-                    return true;
-                }
-            } else {
-                // Simple word check
-                if (lowerMessage.contains(word.toLowerCase())) {
-                    return true;
-                }
-            }
+        if (getFilter().matches(message)) {
+            return true;
         }
         
         // Check for spam (repeated characters)
