@@ -18,6 +18,10 @@ import net.dv8tion.jda.api.interactions.commands.build.SlashCommandData;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
 import net.dv8tion.jda.api.interactions.components.ActionRow;
 import net.dv8tion.jda.api.interactions.components.buttons.Button;
+import net.dv8tion.jda.api.interactions.components.selections.SelectOption;
+import net.dv8tion.jda.api.interactions.components.selections.StringSelectMenu;
+import net.dv8tion.jda.api.events.interaction.component.StringSelectInteractionEvent;
+import net.dv8tion.jda.api.interactions.callbacks.IReplyCallback;
 import org.bukkit.configuration.ConfigurationSection;
 
 import java.time.Instant;
@@ -163,6 +167,29 @@ public class RoleMenuModule extends Module {
     }
 
     private List<ActionRow> buildRows(RolePanel panel) {
+        if (panel.dropdown) {
+            StringSelectMenu.Builder menu = StringSelectMenu.create("rolemenu:" + panel.id)
+                .setPlaceholder(panel.onlyOne ? "Choose a role" : "Choose the roles to add or remove");
+            for (Map.Entry<String, RoleOption> entry : panel.options.entrySet()) {
+                if (menu.getOptions().size() == 25) break;
+                RoleOption option = entry.getValue();
+                SelectOption item = SelectOption.of(option.label, entry.getKey());
+                if (!option.description.isEmpty()) {
+                    item = item.withDescription(option.description.length() > 100
+                        ? option.description.substring(0, 100) : option.description);
+                }
+                if (!option.emoji.isEmpty()) {
+                    try {
+                        item = item.withEmoji(Emoji.fromFormatted(option.emoji));
+                    } catch (Exception ignored) {
+                    }
+                }
+                menu.addOptions(item);
+            }
+            menu.setRequiredRange(1, panel.onlyOne ? 1 : menu.getOptions().size());
+            return Collections.singletonList(ActionRow.of(menu.build()));
+        }
+
         List<Button> buttons = new ArrayList<>();
         int count = 0;
         for (Map.Entry<String, RoleOption> entry : panel.options.entrySet()) {
@@ -172,7 +199,7 @@ public class RoleMenuModule extends Module {
             if (button == null) button = Button.secondary("rolemenu:" + panel.id + ":" + entry.getKey(), option.label);
             if (option.emoji != null && !option.emoji.isEmpty()) {
                 try {
-                    button = button.withEmoji(Emoji.fromUnicode(option.emoji));
+                    button = button.withEmoji(Emoji.fromFormatted(option.emoji));
                 } catch (Exception ignored) {
                 }
             }
@@ -227,6 +254,9 @@ public class RoleMenuModule extends Module {
                 entry.getString("title", "Role Menu"),
                 entry.getString("description", "Click a button to get or remove a role."),
                 entry.getString("color", ""));
+            panel.dropdown = "dropdown".equalsIgnoreCase(entry.getString("mode", "buttons"));
+            panel.onlyOne = entry.getBoolean("only-one", false);
+            panel.linkedOnly = entry.getBoolean("linked-only", false);
 
             ConfigurationSection options = entry.getConfigurationSection("options");
             if (options != null) {
@@ -240,7 +270,8 @@ public class RoleMenuModule extends Module {
                         option.getString("label", optionId),
                         option.getString("emoji", ""),
                         option.getString("style", "SECONDARY"),
-                        roleName));
+                        roleName,
+                        option.getString("description", "")));
                 }
             }
 
@@ -268,44 +299,77 @@ public class RoleMenuModule extends Module {
             String buttonId = event.getComponentId();
             if (!buttonId.startsWith("rolemenu:")) return;
 
-            Member member = event.getMember();
-            if (member == null) return;
-
             String[] parts = buttonId.split(":", 3);
-            if (parts.length < 3) return;
+            if (parts.length == 3) change(event, parts[1], Collections.singletonList(parts[2]));
+        }
 
-            RolePanel panel = panels.get(parts[1]);
-            if (panel == null) return;
-            RoleOption option = panel.options.get(parts[2]);
-            if (option == null) return;
+        @Override
+        public void onStringSelectInteraction(StringSelectInteractionEvent event) {
+            String menuId = event.getComponentId();
+            if (menuId.startsWith("rolemenu:")) change(event, menuId.substring("rolemenu:".length()), event.getValues());
+        }
+    }
 
-            Guild guild = event.getGuild();
-            Role role = resolveRole(guild, option.role);
+    /** Give the chosen roles, or take them away from a member who already has them. */
+    private void change(IReplyCallback event, String panelId, List<String> chosen) {
+        RolePanel panel = panels.get(panelId);
+        Member member = event.getMember();
+        Guild guild = event.getGuild();
+        if (panel == null || member == null || guild == null) {
+            event.replyEmbeds(EmbedUtils.errorEmbed("Not Available", "This role menu is no longer in use.").build())
+                .setEphemeral(true).queue();
+            return;
+        }
+        if (panel.linkedOnly && plugin.getAdminUtils().getMinecraftUUID(member.getId()) == null) {
+            event.replyEmbeds(EmbedUtils.warningEmbed("Link Your Account",
+                    "These roles are for linked players. Use `/verify` to link your Minecraft account.").build())
+                .setEphemeral(true).queue();
+            return;
+        }
+
+        List<Role> add = new ArrayList<>();
+        List<Role> remove = new ArrayList<>();
+        for (String optionId : chosen) {
+            RoleOption option = panel.options.get(optionId);
+            Role role = option == null ? null : resolveRole(guild, option.role);
             if (role == null) {
                 event.replyEmbeds(EmbedUtils.errorEmbed("Role Missing",
-                        "The role **" + option.role + "** no longer exists on this server.").build())
+                        "The role **" + (option == null ? optionId : option.role) + "** no longer exists on this server.").build())
                     .setEphemeral(true).queue();
                 return;
             }
-
-            if (member.getRoles().contains(role)) {
-                guild.removeRoleFromMember(member, role).queue(
-                    success -> event.replyEmbeds(EmbedUtils.successEmbed("Role Removed",
-                            "Removed **" + role.getName() + "** from you.").build())
-                        .setEphemeral(true).queue(),
-                    error -> event.replyEmbeds(EmbedUtils.errorEmbed("Failed",
-                            "Could not remove the role: " + error.getMessage()).build())
-                        .setEphemeral(true).queue());
-            } else {
-                guild.addRoleToMember(member, role).queue(
-                    success -> event.replyEmbeds(EmbedUtils.successEmbed("Role Added",
-                            "Gave you **" + role.getName() + "**.").build())
-                        .setEphemeral(true).queue(),
-                    error -> event.replyEmbeds(EmbedUtils.errorEmbed("Failed",
-                            "Could not add the role: " + error.getMessage()).build())
-                        .setEphemeral(true).queue());
+            (member.getRoles().contains(role) ? remove : add).add(role);
+        }
+        if (panel.onlyOne && !add.isEmpty()) {
+            for (RoleOption option : panel.options.values()) {
+                Role other = resolveRole(guild, option.role);
+                if (other != null && !add.contains(other) && !remove.contains(other) && member.getRoles().contains(other)) {
+                    remove.add(other);
+                }
             }
         }
+
+        // Changing roles can take longer than the three seconds Discord waits for an answer
+        event.deferReply(true).queue();
+        try {
+            guild.modifyMemberRoles(member, add, remove).reason("Role menu " + panel.id).queue(
+                success -> event.getHook().editOriginalEmbeds(EmbedUtils.successEmbed("Roles Updated",
+                    (add.isEmpty() ? "" : "Added " + names(add) + "\n") + (remove.isEmpty() ? "" : "Removed " + names(remove))).build()).queue(),
+                error -> roleChangeFailed(event, error));
+        } catch (RuntimeException e) { // The bot lacks the permission, or its role is too low
+            roleChangeFailed(event, e);
+        }
+    }
+
+    private void roleChangeFailed(IReplyCallback event, Throwable error) {
+        warning("Could not change roles: " + error.getMessage()
+            + ". The bot needs Manage Roles, and its own role has to be above the roles it gives.");
+        event.getHook().editOriginalEmbeds(EmbedUtils.errorEmbed("Failed",
+            "Your roles could not be changed. Please tell an administrator.").build()).queue();
+    }
+
+    private static String names(List<Role> roles) {
+        return roles.stream().map(role -> "**" + role.getName() + "**").collect(java.util.stream.Collectors.joining(", "));
     }
 
     private static class RolePanel {
@@ -315,6 +379,9 @@ public class RoleMenuModule extends Module {
         final String description;
         final String color;
         final Map<String, RoleOption> options = new LinkedHashMap<>();
+        boolean dropdown;
+        boolean onlyOne;
+        boolean linkedOnly;
 
         RolePanel(String id, String channel, String title, String description, String color) {
             this.id = id;
@@ -330,12 +397,14 @@ public class RoleMenuModule extends Module {
         final String emoji;
         final String style;
         final String role;
+        final String description;
 
-        RoleOption(String label, String emoji, String style, String role) {
+        RoleOption(String label, String emoji, String style, String role, String description) {
             this.label = label;
             this.emoji = emoji;
             this.style = style;
             this.role = role;
+            this.description = description;
         }
     }
 }

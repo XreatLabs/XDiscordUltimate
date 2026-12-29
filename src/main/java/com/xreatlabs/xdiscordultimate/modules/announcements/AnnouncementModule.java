@@ -50,7 +50,19 @@ public class AnnouncementModule extends Module implements Listener {
     private boolean enableAutoAnnouncements;
     private boolean enableJoinAnnouncements;
     private boolean enableDiscordSync;
-    private Sound announcementSound;
+    private String announcementSound;
+    private Set<String> display = Collections.singleton("bossbar");
+    private String prefix;
+    private int titleFadeIn;
+    private int titleStay;
+    private int titleFadeOut;
+    private String discordColor;
+    private java.time.ZoneId timezone;
+    private boolean bossBarShimmer;
+    private Color shimmerFrom;
+    private Color shimmerTo;
+    private BukkitTask clockTask;
+    private java.time.LocalDateTime lastMinute;
     private boolean bossBarEnabled;
     private int bossBarSeconds;
     private BarColor bossBarColor;
@@ -94,6 +106,12 @@ public class AnnouncementModule extends Module implements Listener {
         scheduledAnnouncements.values().forEach(BukkitTask::cancel);
         scheduledAnnouncements.clear();
         
+        if (clockTask != null) {
+            clockTask.cancel();
+            clockTask = null;
+        }
+        org.bukkit.event.HandlerList.unregisterAll(this);
+
         // Remove any boss bars that are still showing
         if (bossBarTask != null) {
             bossBarTask.cancel();
@@ -207,7 +225,10 @@ public class AnnouncementModule extends Module implements Listener {
             return true;
         }
 
-        java.util.List<String> allowedRoles = plugin.getConfig().getStringList("announcements.allowed-roles");
+        java.util.List<String> allowedRoles = getConfig() == null ? null : getConfig().getStringList("allowed-roles");
+        if (allowedRoles == null || allowedRoles.isEmpty()) {
+            allowedRoles = plugin.getConfig().getStringList("announcements.allowed-roles"); // Before 1.5
+        }
         final java.util.List<String> announceRoles = (allowedRoles == null || allowedRoles.isEmpty())
             ? java.util.Arrays.asList("admin", "moderator", "staff")
             : allowedRoles;
@@ -232,7 +253,7 @@ public class AnnouncementModule extends Module implements Listener {
             .setTimestamp(Instant.now());
 
         if (announcements.isEmpty()) {
-            embed.setDescription("No scheduled announcements configured.\nUse `/announce test` to test the module.");
+            embed.setDescription("No scheduled announcements configured.\nUse `/announcement test` to test the module.");
             plugin.getEmbedUtils().applyStyle("announcement", embed);
             return embed;
         }
@@ -245,7 +266,7 @@ public class AnnouncementModule extends Module implements Listener {
 
             String fieldName = status + " " + announcement.id + " - "
                 + (announcement.title.isEmpty() ? "(no title)" : announcement.title);
-            String fieldValue = "Interval: `" + announcement.interval + "s` • "
+            String fieldValue = "When: `" + announcement.scheduleText() + "` • "
                 + "Targets: `" + destinations + "` • "
                 + "Messages: `" + announcement.messages.size() + "`";
             embed.addField(fieldName, fieldValue, false);
@@ -272,28 +293,42 @@ public class AnnouncementModule extends Module implements Listener {
     private void loadConfiguration() {
         org.bukkit.configuration.ConfigurationSection config = getConfig();
         
-        if (config != null) {
-            announcementChannel = config.getString("default-channel", "announcements");
-            enableAutoAnnouncements = true;
-            enableJoinAnnouncements = true;
-            enableDiscordSync = config.getBoolean("send-to-discord", false);
-            bossBarEnabled = config.getBoolean("boss-bar.enabled", true);
-            bossBarSeconds = Math.max(3, config.getInt("boss-bar.seconds", 10));
-            bossBarColor = parseBarColor(config.getString("boss-bar.color", "BLUE"));
-            bossBarStyle = parseBarStyle(config.getString("boss-bar.style", "SOLID"));
-        } else {
-            warning("Config section not found, using defaults");
-            announcementChannel = "announcements";
-            enableAutoAnnouncements = true;
-            enableJoinAnnouncements = true;
-            enableDiscordSync = false;
-            bossBarEnabled = true;
-            bossBarSeconds = 10;
-            bossBarColor = BarColor.BLUE;
-            bossBarStyle = BarStyle.SOLID;
+        if (config == null) config = new org.bukkit.configuration.MemoryConfiguration();
+
+        announcementChannel = config.getString("default-channel", "announcements");
+        enableAutoAnnouncements = true;
+        enableJoinAnnouncements = true;
+        enableDiscordSync = config.getBoolean("send-to-discord", false);
+        discordColor = config.getString("discord-color", "#FFD700");
+
+        display = new HashSet<>();
+        for (String place : config.contains("display") ? config.getStringList("display") : Collections.singletonList("bossbar")) {
+            display.add(place.toLowerCase(Locale.ROOT).replaceAll("[^a-z]", ""));
         }
-        
-        announcementSound = Sound.ENTITY_EXPERIENCE_ORB_PICKUP;
+        prefix = config.getString("prefix", "");
+        titleFadeIn = config.getInt("title-fade-in", 10);
+        titleStay = config.getInt("title-stay", 100);
+        titleFadeOut = config.getInt("title-fade-out", 20);
+        announcementSound = config.getString("sound", "ENTITY_EXPERIENCE_ORB_PICKUP");
+
+        bossBarEnabled = config.getBoolean("boss-bar.enabled", true);
+        bossBarSeconds = Math.max(3, config.getInt("boss-bar.seconds", 10));
+        bossBarColor = parseBarColor(config.getString("boss-bar.color", "BLUE"));
+        bossBarStyle = parseBarStyle(config.getString("boss-bar.style", "SOLID"));
+        bossBarShimmer = config.getBoolean("boss-bar.shimmer", true);
+        List<String> shimmer = config.getStringList("boss-bar.shimmer-colors");
+        shimmerFrom = plugin.getEmbedUtils().parseColor(shimmer.size() > 1 ? shimmer.get(0) : "", new Color(255, 140, 0));
+        shimmerTo = plugin.getEmbedUtils().parseColor(shimmer.size() > 1 ? shimmer.get(1) : "", new Color(255, 240, 150));
+
+        timezone = java.time.ZoneId.systemDefault();
+        String zone = config.getString("timezone", "");
+        if (zone != null && !zone.trim().isEmpty()) {
+            try {
+                timezone = java.time.ZoneId.of(zone.trim());
+            } catch (java.time.DateTimeException e) {
+                warning("Unknown timezone '" + zone + "', using " + timezone + ". Use a name like Europe/Berlin.");
+            }
+        }
         debug("Announcement channel: " + announcementChannel);
     }
     
@@ -319,18 +354,10 @@ public class AnnouncementModule extends Module implements Listener {
             ConfigurationSection announcementSection = section.getConfigurationSection(key);
             if (announcementSection == null) continue;
             
-            Announcement announcement = new Announcement(
-                key,
-                announcementSection.getString("title", ""),
-                announcementSection.getStringList("messages"),
-                announcementSection.getInt("interval", 300),
-                announcementSection.getBoolean("enabled", true),
-                announcementSection.getString("permission", null),
-                announcementSection.getBoolean("minecraft", true),  // Send to Minecraft players
-                announcementSection.getBoolean("discord", true),    // Send to Discord
-                announcementSection.getString("discord-color", "#FFD700")
-            );
-            
+            Announcement announcement = Announcement.load(key, announcementSection, discordColor);
+            for (String time : announcement.invalidTimes) {
+                warning("Announcement '" + key + "' has a time that is not understood: '" + time + "'. Use \"18:00\" or \"sat 18:00\".");
+            }
             announcements.put(key, announcement);
             debug("Loaded announcement: " + key + " (MC: " + announcement.sendToMinecraft + ", Discord: " + announcement.sendToDiscord + ")");
         }
@@ -338,16 +365,40 @@ public class AnnouncementModule extends Module implements Listener {
     
     private void startAutoAnnouncements() {
         for (Announcement announcement : announcements.values()) {
-            if (!announcement.enabled || announcement.interval <= 0) continue;
-            
-            BukkitTask task = new BukkitRunnable() {
-                @Override
-                public void run() {
+            startInterval(announcement);
+        }
+        lastMinute = currentMinute();
+        clockTask = SchedulerCompat.runTaskTimer(plugin, this::sendTimed, 20L, 20L);
+    }
+
+    private void startInterval(Announcement announcement) {
+        if (!announcement.enabled || announcement.interval <= 0) return;
+        scheduledAnnouncements.put(announcement.id, SchedulerCompat.runTaskTimer(plugin,
+            () -> broadcastAnnouncement(announcement), 20L * announcement.interval, 20L * announcement.interval));
+    }
+
+    private java.time.LocalDateTime currentMinute() {
+        return java.time.LocalDateTime.now(timezone).truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
+    }
+
+    /** Send the announcements that are due at this time of the day. */
+    private void sendTimed() {
+        java.time.LocalDateTime now = currentMinute();
+        if (!now.isAfter(lastMinute)) {
+            // The clock went back an hour at the end of summer time
+            if (now.isBefore(lastMinute.minusMinutes(5))) lastMinute = now;
+            return;
+        }
+        // Lag can skip a minute, but after a long pause old announcements are not sent
+        java.time.LocalDateTime minute = lastMinute.isBefore(now.minusMinutes(5)) ? now : lastMinute.plusMinutes(1);
+        lastMinute = now;
+        for (; !minute.isAfter(now); minute = minute.plusMinutes(1)) {
+            for (Announcement announcement : announcements.values()) {
+                java.time.LocalDateTime due = minute;
+                if (announcement.enabled && announcement.times.stream().anyMatch(time -> time.matches(due))) {
                     broadcastAnnouncement(announcement);
                 }
-            }.runTaskTimer(plugin, 20L * announcement.interval, 20L * announcement.interval);
-            
-            scheduledAnnouncements.put(announcement.id, task);
+            }
         }
     }
     
@@ -358,17 +409,14 @@ public class AnnouncementModule extends Module implements Listener {
         Player player = event.getPlayer();
         
         // Send welcome announcement after a short delay
-        new BukkitRunnable() {
-            @Override
-            public void run() {
-                if (player.isOnline()) {
-                    Announcement welcome = announcements.get("welcome");
-                    if (welcome != null && welcome.enabled) {
-                        sendAnnouncementToPlayer(player, welcome);
-                    }
+        SchedulerCompat.runTaskLater(plugin, () -> {
+            if (player.isOnline()) {
+                Announcement welcome = announcements.get("welcome");
+                if (welcome != null && welcome.enabled) {
+                    sendAnnouncementToPlayer(player, welcome, welcome.nextMessages());
                 }
             }
-        }.runTaskLater(plugin, 60L); // 3 seconds delay
+        }, 60L); // 3 seconds delay
     }
     
     /**
@@ -387,19 +435,15 @@ public class AnnouncementModule extends Module implements Listener {
      * @param toDiscord Send to Discord channel
      */
     public void makeAnnouncement(Player sender, String title, String message, boolean toMinecraft, boolean toDiscord) {
+        toDiscord = toDiscord && enableDiscordSync;
         List<String> messages = Arrays.asList(message.split("\\\\n"));
         
-        Announcement customAnnouncement = new Announcement(
-            "custom",
-            title,
-            messages,
-            0,
-            true,
-            null,
-            toMinecraft,
-            toDiscord && enableDiscordSync,
-            "#FF6347"
-        );
+        Announcement customAnnouncement = new Announcement("custom");
+        customAnnouncement.title = title;
+        customAnnouncement.messages = messages;
+        customAnnouncement.sendToMinecraft = toMinecraft;
+        customAnnouncement.sendToDiscord = toDiscord;
+        customAnnouncement.discordColor = discordColor;
         
         broadcastAnnouncement(customAnnouncement);
         
@@ -426,14 +470,15 @@ public class AnnouncementModule extends Module implements Listener {
     }
     
     private void broadcastAnnouncement(Announcement announcement) {
+        List<String> messages = announcement.nextMessages();
         // Send to Minecraft (if enabled for this announcement)
         if (announcement.sendToMinecraft) {
-            sendMinecraftAnnouncement(announcement);
+            sendMinecraftAnnouncement(announcement, messages);
         }
 
         // Send to Discord (if enabled for this announcement)
         if (enableDiscordSync && announcement.sendToDiscord) {
-            sendDiscordAnnouncement(announcement);
+            sendDiscordAnnouncement(announcement, messages);
         }
 
         info("Delivered announcement '" + announcement.id + "'"
@@ -441,37 +486,52 @@ public class AnnouncementModule extends Module implements Listener {
             + ", Discord=" + (enableDiscordSync && announcement.sendToDiscord) + ")");
     }
     
-    private void sendMinecraftAnnouncement(Announcement announcement) {
-        String text = buildBossBarText(announcement);
-
+    private void sendMinecraftAnnouncement(Announcement announcement, List<String> messages) {
         for (Player player : Bukkit.getOnlinePlayers()) {
-            // Check if player has muted announcements
-            if (mutedPlayers.contains(player.getUniqueId())) {
-                continue;
-            }
-
-            // Check permission
-            if (announcement.permission != null && !player.hasPermission(announcement.permission)) {
-                continue;
-            }
-
-            // Play sound
-            if (announcementSound != null) {
-                player.playSound(player.getLocation(), announcementSound, 1.0f, 1.0f);
-            }
-
-            // Announcements are shown on an animated boss bar
-            showBossBar(player, text);
+            sendAnnouncementToPlayer(player, announcement, messages);
         }
     }
 
-    private String buildBossBarText(Announcement announcement) {
-        StringBuilder text = new StringBuilder();
-        if (announcement.title != null && !announcement.title.isEmpty()) {
-            text.append(announcement.title).append(' ');
+    private void sendAnnouncementToPlayer(Player player, Announcement announcement, List<String> messages) {
+        if (mutedPlayers.contains(player.getUniqueId())) return;
+        if (announcement.permission != null && !player.hasPermission(announcement.permission)) return;
+
+        playSound(player, announcement.sound != null ? announcement.sound : announcementSound);
+
+        String title = announcement.title == null ? "" : announcement.title;
+        String text = String.join(" ", messages);
+        if (display.contains("chat")) {
+            if (!title.isEmpty()) player.sendMessage(ColorUtils.parse(prefix + title));
+            for (String message : messages) {
+                player.sendMessage(ColorUtils.parse(title.isEmpty() ? prefix + message : message));
+            }
         }
-        text.append(String.join(" ", announcement.messages));
-        return text.toString().trim();
+        if (display.contains("title")) {
+            player.sendTitle(ColorUtils.parse(title), ColorUtils.parse(text), titleFadeIn, titleStay, titleFadeOut);
+        }
+        if (display.contains("actionbar")) {
+            player.spigot().sendMessage(net.md_5.bungee.api.ChatMessageType.ACTION_BAR,
+                net.md_5.bungee.api.chat.TextComponent.fromLegacyText(ColorUtils.parse((title + " " + text).trim())));
+        }
+        if (display.contains("bossbar")) {
+            showBossBar(player, (title + " " + text).trim(),
+                announcement.bossBarColor != null ? parseBarColor(announcement.bossBarColor) : bossBarColor);
+        }
+    }
+
+    /** Sound is an enum on older servers and an interface on newer ones, so look the name up. */
+    private void playSound(Player player, String name) {
+        if (name == null || name.trim().isEmpty()) return;
+        try {
+            if (name.contains(".") || name.contains(":")) {
+                player.playSound(player.getLocation(), name.trim().toLowerCase(Locale.ROOT), 1.0f, 1.0f);
+            } else {
+                Object sound = Sound.class.getField(name.trim().toUpperCase(Locale.ROOT)).get(null);
+                player.playSound(player.getLocation(), (Sound) sound, 1.0f, 1.0f);
+            }
+        } catch (ReflectiveOperationException e) {
+            debug("Unknown announcement sound: " + name);
+        }
     }
 
     private BarColor parseBarColor(String value) {
@@ -490,10 +550,11 @@ public class AnnouncementModule extends Module implements Listener {
         }
     }
 
-    private void showBossBar(Player player, String text) {
+    private void showBossBar(Player player, String text, BarColor color) {
         if (!bossBarEnabled || text == null || text.isEmpty()) return;
         try {
-            String plain = ChatColor.stripColor(ColorUtils.parse(text))
+            String colored = ColorUtils.parse(text).replace('\n', ' ').replace('\r', ' ');
+            String plain = ChatColor.stripColor(colored)
                 .replace('\n', ' ').replace('\r', ' ').trim();
             if (plain.isEmpty()) return;
             if (plain.length() > 200) {
@@ -502,10 +563,10 @@ public class AnnouncementModule extends Module implements Listener {
 
             removeBossBar(player.getUniqueId());
 
-            BossBar bar = Bukkit.createBossBar("", bossBarColor, bossBarStyle);
+            BossBar bar = Bukkit.createBossBar(bossBarShimmer ? "" : colored, color, bossBarStyle);
             bar.setProgress(1.0);
             bar.addPlayer(player);
-            ActiveBossBar active = new ActiveBossBar(bar, plain, System.currentTimeMillis(), bossBarSeconds * 1000L);
+            ActiveBossBar active = new ActiveBossBar(bar, bossBarShimmer ? plain : null, System.currentTimeMillis(), bossBarSeconds * 1000L);
             active.update(0);
             bossBars.put(player.getUniqueId(), active);
             startBossBarTask();
@@ -547,10 +608,7 @@ public class AnnouncementModule extends Module implements Listener {
         }, 0L, 2L);
     }
 
-    private static class ActiveBossBar {
-
-        private static final Color SHIMMER_DARK = new Color(255, 140, 0);
-        private static final Color SHIMMER_LIGHT = new Color(255, 240, 150);
+    private class ActiveBossBar {
 
         private final BossBar bar;
         private final String text;
@@ -572,7 +630,7 @@ public class AnnouncementModule extends Module implements Listener {
             long elapsed = System.currentTimeMillis() - startedAt;
             float remaining = durationMillis <= 0 ? 0f : (durationMillis - elapsed) / (float) durationMillis;
             bar.setProgress(Math.max(0f, Math.min(1f, remaining)));
-            bar.setTitle(shimmer(frame));
+            if (text != null) bar.setTitle(shimmer(frame));
         }
 
         private String shimmer(int frame) {
@@ -582,9 +640,9 @@ public class AnnouncementModule extends Module implements Listener {
                 float wave = (i / (float) Math.max(1, length) + frame * 0.03f) % 2.0f;
                 if (wave > 1.0f) wave = 2.0f - wave;
                 builder.append(hexColor(
-                    (int) (SHIMMER_DARK.getRed() + (SHIMMER_LIGHT.getRed() - SHIMMER_DARK.getRed()) * wave),
-                    (int) (SHIMMER_DARK.getGreen() + (SHIMMER_LIGHT.getGreen() - SHIMMER_DARK.getGreen()) * wave),
-                    (int) (SHIMMER_DARK.getBlue() + (SHIMMER_LIGHT.getBlue() - SHIMMER_DARK.getBlue()) * wave)));
+                    (int) (shimmerFrom.getRed() + (shimmerTo.getRed() - shimmerFrom.getRed()) * wave),
+                    (int) (shimmerFrom.getGreen() + (shimmerTo.getGreen() - shimmerFrom.getGreen()) * wave),
+                    (int) (shimmerFrom.getBlue() + (shimmerTo.getBlue() - shimmerFrom.getBlue()) * wave)));
                 builder.append(text.charAt(i));
             }
             return builder.toString();
@@ -598,39 +656,21 @@ public class AnnouncementModule extends Module implements Listener {
         }
     }
     
-    private void sendAnnouncementToPlayer(Player player, Announcement announcement) {
-        if (mutedPlayers.contains(player.getUniqueId())) {
-            return;
-        }
-        
-        if (announcement.permission != null && !player.hasPermission(announcement.permission)) {
-            return;
-        }
-        
-        if (announcementSound != null) {
-            player.playSound(player.getLocation(), announcementSound, 1.0f, 1.0f);
-        }
-
-        showBossBar(player, buildBossBarText(announcement));
-    }
-    
-    private void sendDiscordAnnouncement(Announcement announcement) {
-        TextChannel channel = getAnnouncementChannel();
+    private void sendDiscordAnnouncement(Announcement announcement, List<String> messages) {
+        TextChannel channel = getAnnouncementChannel(announcement.channel);
         if (channel == null) return;
 
         EmbedBuilder embed = new EmbedBuilder()
             .setColor(plugin.getEmbedUtils().parseColor(announcement.discordColor))
-            .setTitle("📢 " + (announcement.title.isEmpty() ? "Server Announcement" : announcement.title))
-            .setDescription(String.join("\n", announcement.messages)
-                .replaceAll("&[0-9a-fk-or]", "")) // Remove color codes
+            .setTitle("📢 " + (announcement.title.isEmpty() ? "Server Announcement" : plain(announcement.title)))
+            .setDescription(plain(String.join("\n", messages)))
             .setTimestamp(Instant.now())
-            .setFooter("Server Announcement", plugin.getServer().getServerIcon() != null ?
-                "attachment://server-icon.png" : null);
+            .setFooter("Server Announcement", null);
         plugin.getEmbedUtils().applyStyle("announcement", embed);
 
         // Use a LinkedHashSet to store unique URLs while preserving insertion order.
         Set<String> urls = new LinkedHashSet<>();
-        for (String message : announcement.messages) {
+        for (String message : messages) {
             // The extractUrl method should handle stripping color codes and finding a valid URL.
             String url = extractUrl(message, null);
             if (url != null) {
@@ -682,9 +722,14 @@ public class AnnouncementModule extends Module implements Listener {
         }
     }
 
+    /** The text without colors and tags. */
+    private static String plain(String text) {
+        return ChatColor.stripColor(ColorUtils.parse(text));
+    }
+
     private String extractUrl(String message, String contains) {
         // Strip color codes to prevent invalid characters in URLs
-        String cleanMessage = message.replaceAll("&[0-9a-fk-or]", "");
+        String cleanMessage = plain(message);
         String[] words = cleanMessage.split(" ");
 
         for (String word : words) {
@@ -705,12 +750,12 @@ public class AnnouncementModule extends Module implements Listener {
         return null;
     }
     
-    private TextChannel getAnnouncementChannel() {
+    private TextChannel getAnnouncementChannel(String override) {
         if (plugin.getDiscordManager() == null || !plugin.getDiscordManager().isReady()) {
             return null;
         }
         
-        return plugin.getDiscordManager().findTextChannel(announcementChannel);
+        return plugin.getDiscordManager().findTextChannel(override == null || override.isEmpty() ? announcementChannel : override);
     }
     
     /**
@@ -739,8 +784,7 @@ public class AnnouncementModule extends Module implements Listener {
         
         for (Announcement announcement : announcements.values()) {
             String status = announcement.enabled ? "&a✓" : "&c✗";
-            String interval = announcement.interval > 0 ? 
-                " &7(every " + announcement.interval + "s)" : "";
+            String interval = " &7(" + announcement.scheduleText() + ")";
             
             // Show destinations
             String destinations = "";
@@ -774,29 +818,9 @@ public class AnnouncementModule extends Module implements Listener {
         announcement.enabled = enable;
         
         // Update scheduled task
-        if (enable && announcement.interval > 0 && enableAutoAnnouncements) {
-            // Cancel existing task if any
-            BukkitTask existingTask = scheduledAnnouncements.remove(announcementId);
-            if (existingTask != null) {
-                existingTask.cancel();
-            }
-            
-            // Create new task
-            BukkitTask task = new BukkitRunnable() {
-                @Override
-                public void run() {
-                    broadcastAnnouncement(announcement);
-                }
-            }.runTaskTimer(plugin, 20L * announcement.interval, 20L * announcement.interval);
-            
-            scheduledAnnouncements.put(announcementId, task);
-        } else {
-            // Cancel task
-            BukkitTask task = scheduledAnnouncements.remove(announcementId);
-            if (task != null) {
-                task.cancel();
-            }
-        }
+        BukkitTask existingTask = scheduledAnnouncements.remove(announcementId);
+        if (existingTask != null) existingTask.cancel();
+        if (enableAutoAnnouncements) startInterval(announcement);
     }
     
     private void loadMutedPlayers(ConfigurationSection config) {
@@ -817,34 +841,5 @@ public class AnnouncementModule extends Module implements Listener {
 
         getConfig().set("muted-players", mutedList);
         plugin.saveConfig();
-    }
-    
-    /**
-     * Announcement data class
-     */
-    private static class Announcement {
-        final String id;
-        final String title;
-        final List<String> messages;
-        final int interval;
-        boolean enabled;
-        final String permission;
-        final boolean sendToMinecraft;
-        final boolean sendToDiscord;
-        final String discordColor;
-        
-        Announcement(String id, String title, List<String> messages, int interval, 
-                    boolean enabled, String permission, boolean sendToMinecraft, 
-                    boolean sendToDiscord, String discordColor) {
-            this.id = id;
-            this.title = title;
-            this.messages = new ArrayList<>(messages);
-            this.interval = interval;
-            this.enabled = enabled;
-            this.permission = permission;
-            this.sendToMinecraft = sendToMinecraft;
-            this.sendToDiscord = sendToDiscord;
-            this.discordColor = discordColor;
-        }
     }
 }

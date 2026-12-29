@@ -1,5 +1,5 @@
 # XDiscordUltimate Configuration
-# Version: 1.4.0 | Supports: Minecraft 1.16.5 - 26.x
+# Version: 1.5.0 | Supports: Minecraft 1.16.5 - 26.x
 # Docs: https://github.com/xreatlabs/xdiscordultimate/wiki
 #
 # Discord IDs: Enable Developer Mode in Discord Settings (User Settings > Advanced > Developer Mode), then right-click any channel/role/user and select "Copy ID"
@@ -130,9 +130,23 @@ features:
     enabled: false
     tps-threshold: 15.0
     ram-threshold: 90
+    # Seconds between checks of TPS and memory
     check-interval: 30
+    # Also send every alert as a direct message to the adminIDs
     dm-alerts: true
     alert-channel: "admin-alerts"
+    # Minutes before the same alert about the same player or problem is sent again
+    cooldown-minutes: 10
+    alerts:
+      low-tps: true
+      high-memory: true
+      operator-joins: true
+      ip-change: true
+      multiple-accounts: true
+      commands: true
+      blocks: true
+    watched-commands: [op, deop, stop, reload, restart, ban, ban-ip, pardon, whitelist, gamemode, gamerule, difficulty]
+    watched-blocks: [TNT, BEDROCK, COMMAND_BLOCK, BARRIER]
 
   tickets:
     enabled: false
@@ -354,17 +368,25 @@ features:
   announcements:
     enabled: false
     default-channel: "announcements"
-    show-title: true
     send-to-discord: false
+    # Discord roles (ID or name) that can send announcements, besides the adminIDs
+    allowed-roles: ["admin", "moderator", "staff"]
+    # Where players see announcements: bossbar, chat, title, actionbar
+    display: ["bossbar"]
+    # Ticks (20 = one second), used by "title"
     title-stay: 100
     title-fade-in: 10
     title-fade-out: 20
+    # In front of announcements in chat
     prefix: "&6[&eAnnouncement&6] &f"
+    # "" for no sound
     sound: "ENTITY_EXPERIENCE_ORB_PICKUP"
+    # Timezone of the "times" below, for example "Europe/Berlin". "" uses the one of the server
+    timezone: ""
     discord-color: "#FFD700"
 
-    # Announcements are shown on an animated boss bar above the hotbar:
-    # the text shimmers and the bar drains until it disappears.
+    # The boss bar drains until it disappears. With shimmer the text moves between the two
+    # shimmer-colors, without it the text keeps the colors you gave it.
     # color: BLUE, GREEN, PINK, PURPLE, RED, WHITE, YELLOW
     # style: SOLID, SEGMENTED_6, SEGMENTED_10, SEGMENTED_12, SEGMENTED_20
     boss-bar:
@@ -372,7 +394,27 @@ features:
       seconds: 10
       color: "BLUE"
       style: "SOLID"
+      shimmer: true
+      shimmer-colors: ["#FF8C00", "#FFF096"]
 
+    # Announcements that are sent by themselves. Example:
+    # scheduled:
+    #   vote:
+    #     title: "&aVote for us"
+    #     messages:
+    #       - "Every vote helps: https://example.com/vote"
+    #       - "Vote today and get a diamond!"
+    #     # all = every message at once, rotate = one after the other, random = any one
+    #     order: "rotate"
+    #     # Seconds between announcements
+    #     interval: 1800
+    #   event:
+    #     title: "&6Event tonight"
+    #     messages: ["The event starts in one hour"]
+    #     # Every day: "18:00". Some days: "sat 18:00", "mon, wed 18:00", "weekdays 18:00"
+    #     times: ["fri 18:00", "weekend 15:00"]
+    # Also possible for each one: enabled, permission, minecraft, discord, channel, discord-color,
+    # sound, boss-bar-color
     scheduled: {}
 
   player-stats:
@@ -397,8 +439,18 @@ features:
     snapshots:
       auto-reset: true
 
+    # Post the players who gained the most when the weekly snapshot resets
+    weekly-winners:
+      enabled: false
+      # Channel ID (preferred) or name
+      channel: ""
+      stats: [playtime, mob-kills, blocks-broken, blocks-placed]
+      top: 3
+
     # Discord /stats embed
     embed:
+      # fields = text, card = a picture with the player's head
+      style: "fields"
       title: "📊 %player%'s Stats"
       color: "#00AAFF"
       footer: "XDiscordUltimate • Player Stats"
@@ -477,9 +529,23 @@ features:
 
   server-status:
     enabled: false
+    # Channel ID (preferred) or name
     channel-id: ""
     update-interval: 60
     message-id: ""
+    # Texts can use %players%, %tps%, %memory%, %uptime%, %version% and %status%
+    title: "Server Status"
+    description: ""
+    footer: "Last updated"
+    thumbnail: ""
+    # "" changes with the TPS: green, yellow, red
+    color: ""
+    fields: [players, tps, memory, uptime, version, status]
+    show-player-list: true
+    # A graph of the players in the last 24 hours
+    player-graph: true
+    # Show "Offline" after the server stopped (a crash cannot be detected)
+    show-offline: true
 
   leaderboard:
     enabled: false
@@ -570,6 +636,12 @@ features:
         title: "Choose your roles"
         description: "Click a button to toggle a role on or off."
         color: "#5865F2"
+        # buttons or dropdown
+        mode: "buttons"
+        # A new role replaces the one the member already has from this menu
+        only-one: false
+        # Only for members who linked their Minecraft account
+        linked-only: false
         options:
           red:
             label: "Red"

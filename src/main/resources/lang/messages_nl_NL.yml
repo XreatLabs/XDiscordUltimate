@@ -22,9 +22,9 @@ errors:
   unknown-subcommand: <gradient:#FF5555:#FFAA00>Onbekend Subcommando!</gradient> &7'%sub%' is geen geldig subcommando.
   invalid-discord-id: <gradient:#FF5555:#FFAA00>Ongeldig Formaat!</gradient> &7Discord ID moet een numerieke snowflake zijn.
   whitelist-submission-failed: <gradient:#FF5555:#AA0000>Fout!</gradient> &7Whitelist-verzoek verzenden mislukt.
-  chat-filtered: '&cYour message was blocked by the chat filter.'
-  spam: '&cPlease don''t spam the chat!'
-  max-tickets: <gradient:#FFAA00:#FF5555>Limit Reached!</gradient> &7You already have &e%max% &7open ticket(s). Wait for them to be resolved.
+  chat-filtered: "&cJe bericht is geblokkeerd door het chatfilter."
+  spam: "&cSpam de chat niet!"
+  max-tickets: "<gradient:#FFAA00:#FF5555>Limiet bereikt!</gradient> &7Je hebt al &e%max% &7open ticket(s). Wacht tot ze zijn opgelost."
 success:
   verified: <gradient:#55FF55:#55FFFF>Succes!</gradient> &7Je account is nu gekoppeld aan Discord!
   ticket-created: <gradient:#55FF55:#55FFFF>Ticket Aangemaakt!</gradient> &7Controleer Discord voor updates.
@@ -33,8 +33,13 @@ success:
   debug-enabled: <gradient:#55FF55:#55FFFF>Debug-modus Ingeschakeld!</gradient> &7Gedetailleerde logs worden weergegeven.
   debug-disabled: <gradient:#AAAAAA:#555555>Debug-modus Uitgeschakeld!</gradient> &7Alleen belangrijke berichten worden weergegeven.
   language-changed: <gradient:#55FF55:#55FFFF>Taal Gewijzigd!</gradient> &7Je taal is nu ingesteld op &e%language%&7.
-  announcements-muted: '&aAnnouncements muted!'
-  announcements-unmuted: '&aAnnouncements unmuted!'
+  admin-added: "<gradient:#55FF55:#55FFFF>Beheerder toegevoegd!</gradient> &7Discord-ID &e%id% &7is nu beheerder."
+  admin-removed: "<gradient:#55FF55:#55FFFF>Beheerder verwijderd!</gradient> &7Discord-ID &e%id% &7is geen beheerder meer."
+  embed-sent: "<gradient:#55FF55:#55FFFF>Embed verzonden!</gradient> &7Met succes verzonden naar kanaal &e#%channel%&7."
+  welcome-dm-reloaded: "<gradient:#55FF55:#55FFFF>Herladen!</gradient> &7De welkomst-DM-module is herladen."
+  config-reloading: "<gradient:#55FFFF:#5555FF>Bezig met herladen...</gradient> &7De configuratie wordt herladen."
+  announcements-muted: "&aAankondigingen gedempt!"
+  announcements-unmuted: "&aAankondigingen weer ingeschakeld!"
 verification:
   code-generated: <gradient:#55FFFF:#5555FF>Verificatiecode</gradient> &8» &e&l%code%
   code-expired: <gradient:#FF5555:#AA0000>Code Verlopen!</gradient> &7Genereer een nieuwe.
@@ -47,11 +52,28 @@ verification:
   kick-message: '<gradient:#FF5555:#AA0000>Verificatie Vereist!</gradient>
 
     &7Je moet verifiëren binnen &e%minutes% &7minuten!'
+  not-linked: "<gradient:#FFAA00:#FF5555>Niet gekoppeld!</gradient> &7Je account is niet aan Discord gekoppeld."
+  unlink-success: "<gradient:#55FF55:#00AA00>Accounts ontkoppeld!</gradient> &7Je Discord-account is ontkoppeld."
+  locked-out: "<gradient:#FF5555:#AA0000>Te veel pogingen!</gradient> &7Verificatie geblokkeerd voor &e%seconds%&7s."
+  login-link-required: "<gradient:#55FFFF:#5555FF>Koppel je Discord-account om mee te doen</gradient>\n\n&71. Word lid van onze Discord &b%invite%\n&72. Typ daar &e/link %code%\n&73. Kom opnieuw binnen\n\n&8De code werkt %minutes% minuten."
+  login-role-required: "&cJe hebt de Discord-rol &e%role% &cnodig om mee te doen.\n&b%invite%"
+  login-not-in-discord: "&cJe moet in onze Discord-server zitten om mee te doen.\n&b%invite%"
+  login-discord-offline: "&eDe verbinding met Discord wordt gestart. Probeer het over een minuut opnieuw."
+  login-try-later: "&eEr komen te veel spelers binnen. Probeer het over een paar minuten opnieuw."
+  login-unlinked: "&eJe Discord-account is ontkoppeld. Kom opnieuw binnen voor een nieuwe code."
 tickets:
   created: '<gradient:#55FFFF:#5555FF>Ticket #%id%</gradient> &7aangemaakt! Staff helpt zo.'
   closed: '<gradient:#AAAAAA:#555555>Ticket #%id%</gradient> &7is gesloten.'
   not-found: <gradient:#FF5555:#AA0000>Niet Gevonden!</gradient> &7Ticket bestaat niet.
   max-tickets: <gradient:#FFAA00:#FF5555>Limiet Bereikt!</gradient> &7Maximaal aantal open tickets bereikt.
+  created-hint: "&8• &7Type: &e%type% &8• &7Prioriteit: &e%priority% &8• &7Kijk in Discord voor updates."
+  handled-by: "&8• &7Behandeld door &f%handled_by%"
+  none-open: "&7Je hebt geen open tickets. Gebruik &e/support &7om er een te maken."
+  which-ticket: "&7Je hebt meer dan één ticket. Gebruik &e/support reply <nummer> <bericht>&7. Je tickets: &e/support list"
+  reply-usage: "&eGebruik: /support reply [nummer] <bericht>"
+  reply-failed: "&cJe antwoord kon niet worden verzonden. Probeer het opnieuw."
+  questions-start: "&7Beantwoord een paar vragen voor &e%type%&7. Typ &ecancel &7om te stoppen."
+  questions-cancelled: "&7Er is geen ticket gemaakt."
 support:
   no-message: <gradient:#FF5555:#FFAA00>Bericht Ontbreekt!</gradient> &7Voeg een bericht toe voor je ticket.
   created: <gradient:#55FF55:#55FFFF>Ondersteuningsticket Aangemaakt!</gradient> &7Controleer Discord.
@@ -70,6 +92,8 @@ chat:
   minecraft-to-discord: '**%player%**: %message%'
   filtered: <gradient:#FF5555:#AA0000>Bericht Geblokkeerd!</gradient> &7Chatfilter geactiveerd.
   spam-warning: <gradient:#FFAA00:#FF5555>Rustig Aan!</gradient> &7Spam niet in de chat.
+  reply-usage: "&eGebruik: /dreply [#nummer] <bericht>&7. Je kunt ook op een Discord-naam in de chat klikken."
+  reply-not-found: "&cDat Discord-bericht bestaat niet."
 events:
   player-join: <gradient:#55FF55:#55FFFF>+</gradient> &7%player% is toegetreden
   player-leave: <gradient:#FF5555:#FFAA00>-</gradient> &7%player% is vertrokken
@@ -82,6 +106,18 @@ stats:
   mob-kills: '&8▸ <gradient:#55FF55:#00AA00>Mob Kills</gradient>&8: &f%value%'
   playtime: '&8▸ <gradient:#AA00AA:#FF55FF>Speeltijd</gradient>&8: &f%value%'
   not-found: <gradient:#FF5555:#AA0000>Niet Gevonden!</gradient> &7Spelerstatistieken niet beschikbaar.
+  blocks-broken: "&8▸ <gradient:#FFAA00:#FF5555>Blokken gebroken</gradient>&8: &f%value%"
+  blocks-placed: "&8▸ <gradient:#55FF55:#55FFFF>Blokken geplaatst</gradient>&8: &f%value%"
+  damage-dealt: "&8▸ <gradient:#FF5555:#AA0000>Schade toegebracht</gradient>&8: &f%value%"
+  damage-taken: "&8▸ <gradient:#AAAAAA:#FFAA00>Schade opgelopen</gradient>&8: &f%value%"
+  distance-walked: "&8▸ <gradient:#55FFFF:#55FF55>Afstand gelopen</gradient>&8: &f%value%"
+  jumps: "&8▸ <gradient:#FF55FF:#55FFFF>Sprongen</gradient>&8: &f%value%"
+  fish-caught: "&8▸ <gradient:#00AAFF:#55FFFF>Vissen gevangen</gradient>&8: &f%value%"
+  items-crafted: "&8▸ <gradient:#FFAA00:#55FF55>Voorwerpen gemaakt</gradient>&8: &f%value%"
+  advancements: "&8▸ <gradient:#FFD700:#FFAA00>Vooruitgang</gradient>&8: &f%value%"
+  footer: ""
+  compare-header: "&bStatistieken: &f%player% &7vs &f%player2%"
+  compare-line: "&8▸ &7%stat%&8: &f%value% &8| &f%value2%"
 moderation:
   ban-success: <gradient:#FF5555:#AA0000>Verbannen!</gradient> &e%player% &7is verbannen.
   kick-success: <gradient:#FFAA00:#FF5555>Gekickt!</gradient> &e%player% &7is gekickt.
@@ -154,3 +190,11 @@ info:
   reload-start: '&bReloading configuration...'
   plugin-info: <gradient:#55FFFF:#5555FF>=== XDiscordUltimate Informatie ===</gradient>
   plugin-version: '&7Versie: &e%version%'
+  plugin-author: "&7Auteur: &eXreaLabs"
+  plugin-description: "&7Beschrijving: &e%description%"
+  plugin-features: "&7Functies:"
+  plugin-feature-1: "&7• Koppeling tussen Discord en Minecraft"
+  plugin-feature-2: "&7• Systeem voor spelerverificatie"
+  plugin-feature-3: "&7• Meld- en ticketsysteem"
+  plugin-feature-5: "&7• Consoletoegang voor beheerders"
+  plugin-help-reminder: "&7Gebruik &b/discordhelp &7om de hulp opnieuw te openen!"

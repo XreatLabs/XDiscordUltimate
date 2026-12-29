@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import com.xreatlabs.xdiscordultimate.utils.Charts;
 import com.xreatlabs.xdiscordultimate.utils.SchedulerCompat;
 import com.xreatlabs.xdiscordultimate.utils.StatisticTotals;
 
@@ -86,6 +87,11 @@ public class PlayerStatsModule extends Module implements Listener {
     private String embedThumbnail;
     private boolean embedInline;
     private boolean embedTimestamp;
+    private volatile boolean statsCard;
+    private boolean winnersEnabled;
+    private String winnersChannel;
+    private List<String> winnersStats;
+    private int winnersTop;
 
     public PlayerStatsModule(XDiscordUltimate plugin) {
         super(plugin);
@@ -202,6 +208,13 @@ public class PlayerStatsModule extends Module implements Listener {
         embedThumbnail = config != null ? config.getString("embed.thumbnail", "https://minotar.net/helm/%uuid%/64.png") : "https://minotar.net/helm/%uuid%/64.png";
         embedInline = config == null || config.getBoolean("embed.inline-fields", true);
         embedTimestamp = config == null || config.getBoolean("embed.timestamp", true);
+
+        statsCard = config != null && "card".equalsIgnoreCase(config.getString("embed.style", "fields"));
+
+        winnersEnabled = config != null && config.getBoolean("weekly-winners.enabled", false);
+        winnersChannel = config != null ? config.getString("weekly-winners.channel", "") : "";
+        winnersStats = config != null ? config.getStringList("weekly-winners.stats") : Collections.emptyList();
+        winnersTop = config != null ? Math.max(1, Math.min(10, config.getInt("weekly-winners.top", 3))) : 3;
 
         ConfigurationSection lines = config != null ? config.getConfigurationSection("lines") : null;
         statEnabled.clear();
@@ -528,11 +541,111 @@ public class PlayerStatsModule extends Module implements Listener {
         long week = 7L * 24 * 60 * 60 * 1000;
         long month = 30L * 24 * 60 * 60 * 1000;
         long now = System.currentTimeMillis();
-        if (now - snapshots.getLong("meta.weekly.at", 0L) > week) {
+        long weekly = snapshots.getLong("meta.weekly.at", 0L);
+        if (now - weekly > week) {
+            if (winnersEnabled && weekly > 0 && !postWeeklyWinners() && now - weekly < week + week / 7) {
+                return; // Try again when the bot is connected, for a day at most
+            }
             createSnapshot("weekly");
         }
         if (now - snapshots.getLong("meta.monthly.at", 0L) > month) {
             createSnapshot("monthly");
+        }
+    }
+
+    /** @return false when the bot is not connected */
+    private boolean postWeeklyWinners() {
+        if (plugin.getDiscordManager() == null || !plugin.getDiscordManager().isReady()) return false;
+        net.dv8tion.jda.api.entities.channel.concrete.TextChannel channel =
+            plugin.getDiscordManager().findTextChannel(winnersChannel);
+        if (channel == null) {
+            warning("The weekly winners were not posted: channel '" + winnersChannel + "' was not found");
+            return true;
+        }
+
+        List<PlayerStats> players = new ArrayList<>();
+        for (OfflinePlayer offline : Bukkit.getOfflinePlayers()) {
+            if (!offline.hasPlayedBefore() && !offline.isOnline()) continue;
+            PlayerStats stats = collectStats(offline);
+            if (stats.playerName != null) players.add(stats);
+        }
+        EmbedBuilder embed = new EmbedBuilder()
+            .setTitle("🏆 Winners of the week")
+            .setColor(plugin.getEmbedUtils().parseColor(embedColor))
+            .setTimestamp(java.time.Instant.now());
+        for (String id : winnersStats) {
+            if (!STAT_ORDER.contains(id) || "kd-ratio".equals(id) || "advancements".equals(id)) {
+                warning("weekly-winners: '" + id + "' cannot be used");
+                continue;
+            }
+            Map<String, Long> gains = new HashMap<>();
+            for (PlayerStats stats : players) {
+                gains.put(stats.playerName, stats.value(id) - getSnapshotValue(stats.uuid, "weekly", id));
+            }
+            StringBuilder text = new StringBuilder();
+            int place = 0;
+            for (Map.Entry<String, Long> winner : winners(gains, winnersTop)) {
+                text.append(place < 3 ? new String[]{"🥇", "🥈", "🥉"}[place] : (place + 1) + ".").append(' ')
+                    .append(net.dv8tion.jda.api.utils.MarkdownSanitizer.escape(winner.getKey()))
+                    .append(" - **").append(formatDelta(id, winner.getValue())).append("**\n");
+                place++;
+            }
+            if (text.length() > 0) embed.addField(getStatLabel(id), text.toString(), true);
+        }
+        if (embed.getFields().isEmpty()) return true; // Nobody played
+        channel.sendMessageEmbeds(embed.build())
+            .queue(null, error -> warning("The weekly winners could not be posted: " + error.getMessage()));
+        return true;
+    }
+
+    /** The players with the highest gain, without the ones who gained nothing. */
+    static List<Map.Entry<String, Long>> winners(Map<String, Long> gains, int amount) {
+        return gains.entrySet().stream()
+            .filter(entry -> entry.getValue() > 0)
+            .sorted(Map.Entry.<String, Long>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
+            .limit(amount)
+            .collect(java.util.stream.Collectors.toList());
+    }
+
+    /** The answer to /stats in Discord: an embed with fields, or with a picture. May wait for the player's head. */
+    public net.dv8tion.jda.api.utils.messages.MessageCreateData buildStatsMessage(PlayerStats stats) {
+        net.dv8tion.jda.api.utils.messages.MessageCreateBuilder message = new net.dv8tion.jda.api.utils.messages.MessageCreateBuilder();
+        EmbedBuilder embed = buildStatsEmbed(stats);
+        if (statsCard && stats != null) {
+            try {
+                List<Charts.Tile> tiles = new ArrayList<>();
+                for (String id : STAT_ORDER) {
+                    if (!isStatEnabled(id)) continue;
+                    int rank = showRank && stats.uuid != null ? getRank(stats.uuid, id) : -1;
+                    // The fonts of a server have no emojis
+                    String label = getStatLabel(id).replaceAll("[^\\p{L}\\p{N}\\p{M}/ .%()-]", "").trim();
+                    tiles.add(new Charts.Tile(label, formatStatValue(id, stats), rank > 0 ? "#" + rank : null));
+                }
+                byte[] image = Charts.statsCard(String.valueOf(stats.playerName), playerFace(stats), tiles);
+                embed.clearFields().setThumbnail(null).setImage("attachment://stats.png");
+                message.setFiles(net.dv8tion.jda.api.utils.FileUpload.fromData(image, "stats.png"));
+            } catch (Exception | LinkageError e) { // Some minimal Java installs cannot draw text
+                warning("Could not draw the stats card, showing text instead: " + e);
+                statsCard = false;
+                embed = buildStatsEmbed(stats);
+            }
+        }
+        return message.setEmbeds(embed.build()).build();
+    }
+
+    private java.awt.image.BufferedImage playerFace(PlayerStats stats) {
+        if (stats.uuid == null) return null;
+        try {
+            java.net.URLConnection connection = new java.net.URL("https://minotar.net/helm/"
+                + stats.uuid.toString().replace("-", "") + "/80.png").openConnection();
+            connection.setConnectTimeout(2000);
+            connection.setReadTimeout(2000);
+            try (java.io.InputStream in = connection.getInputStream()) {
+                return javax.imageio.ImageIO.read(in);
+            }
+        } catch (java.io.IOException e) {
+            debug("No head for " + stats.playerName + ": " + e.getMessage());
+            return null;
         }
     }
 

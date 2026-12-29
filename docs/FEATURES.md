@@ -43,7 +43,7 @@ Lets trusted Discord users run a fixed command set in the control channel: `rest
 
 ## Admin Alerts
 
-Periodically checks TPS and RAM usage against `tps-threshold` and `ram-threshold` and sends alerts to the configured channel, with optional DMs.
+Periodically checks TPS and RAM usage against `tps-threshold` and `ram-threshold` and sends alerts to the configured channel, with optional DMs, a cooldown, and a switch for every alert.
 
 ## Tickets
 
@@ -59,7 +59,7 @@ Syncs bans, kicks, and mutes with Discord (`sync-bans`, `sync-kicks`, `sync-mute
 
 ## Announcements
 
-`/announce` broadcasts to both platforms and `/announcement` in Discord lists, sends, and tests announcements. Supports titles, sounds, prefix, and a `scheduled` map for timed broadcasts.
+`/announce` broadcasts to both platforms and `/announcement` in Discord lists, sends, and tests announcements. Supports titles, sounds, prefix, and a `scheduled` map for announcements at an interval or at set times, all at once or in rotation.
 
 ## Player Stats
 
@@ -67,7 +67,7 @@ Tracks 14 stats (kills, deaths, kd-ratio, mob-kills, playtime, blocks broken/pla
 
 ## Server Status
 
-Maintains a status embed in `server-status.channel-id`, updated every `update-interval` seconds, with TPS, player count, and server details.
+Maintains a status embed in `server-status.channel-id`, updated every `update-interval` seconds, with TPS, player count, server details and a graph of the last 24 hours. Shows "Offline" after the server stopped.
 
 ## Booster Perks
 
@@ -103,7 +103,7 @@ Players request whitelist access with `/whitelistrequest <username>` in-game or 
 
 ## Role Menus
 
-Config-driven button panels under `features.role-menus.panels`. Each option toggles a configured role on or off. Post a panel in its channel with `/rolemenu post <panel>`.
+Config-driven panels under `features.role-menus.panels`. Each option toggles a configured role on or off. `mode` is `buttons` or `dropdown`, `only-one: true` replaces the role a member already has from the menu, `linked-only: true` limits it to members who linked their Minecraft account. Post a panel in its channel with `/rolemenu post <panel>`.
 
 ## Integrations
 

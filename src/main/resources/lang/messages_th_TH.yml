@@ -22,9 +22,9 @@ errors:
   unknown-subcommand: <gradient:#FF5555:#FFAA00>คำสั่งย่อยที่ไม่รู้จัก!</gradient> &7'%sub%' ไม่ใช่คำสั่งย่อยที่ถูกต้อง
   invalid-discord-id: <gradient:#FF5555:#FFAA00>รูปแบบไม่ถูกต้อง!</gradient> &7Discord ID ต้องเป็นตัวเลข snowflake
   whitelist-submission-failed: <gradient:#FF5555:#AA0000>ข้อผิดพลาด!</gradient> &7ไม่สามารถส่งคำขอรายชื่อที่อนุญาตได้
-  chat-filtered: '&cYour message was blocked by the chat filter.'
-  spam: '&cPlease don''t spam the chat!'
-  max-tickets: <gradient:#FFAA00:#FF5555>Limit Reached!</gradient> &7You already have &e%max% &7open ticket(s). Wait for them to be resolved.
+  chat-filtered: "&cข้อความของคุณถูกบล็อกโดยตัวกรองแชต"
+  spam: "&cโปรดอย่าสแปมแชต!"
+  max-tickets: "<gradient:#FFAA00:#FF5555>ถึงขีดจำกัดแล้ว!</gradient> &7คุณมีตั๋วที่เปิดอยู่ &e%max% &7ใบแล้ว โปรดรอจนกว่าจะได้รับการแก้ไข"
 success:
   verified: <gradient:#55FF55:#55FFFF>สำเร็จ!</gradient> &7บัญชีของคุณถูกเชื่อมโยงกับ Discord แล้ว!
   ticket-created: <gradient:#55FF55:#55FFFF>สร้างตั๋วแล้ว!</gradient> &7ตรวจสอบ Discord เพื่อดูการอัปเดต
@@ -33,8 +33,13 @@ success:
   debug-enabled: <gradient:#55FF55:#55FFFF>เปิดใช้งานโหมดดีบัก!</gradient> &7จะแสดงบันทึกโดยละเอียด
   debug-disabled: <gradient:#AAAAAA:#555555>ปิดใช้งานโหมดดีบัก!</gradient> &7จะแสดงเฉพาะข้อความสำคัญเท่านั้น
   language-changed: <gradient:#55FF55:#55FFFF>เปลี่ยนภาษาแล้ว!</gradient> &7ภาษาของคุณตั้งค่าเป็น &e%language%&7 แล้ว
-  announcements-muted: '&aAnnouncements muted!'
-  announcements-unmuted: '&aAnnouncements unmuted!'
+  admin-added: "<gradient:#55FF55:#55FFFF>เพิ่มผู้ดูแลแล้ว!</gradient> &7Discord ID &e%id% &7เป็นผู้ดูแลแล้ว"
+  admin-removed: "<gradient:#55FF55:#55FFFF>ลบผู้ดูแลแล้ว!</gradient> &7Discord ID &e%id% &7ไม่ได้เป็นผู้ดูแลอีกต่อไป"
+  embed-sent: "<gradient:#55FF55:#55FFFF>ส่ง Embed แล้ว!</gradient> &7ส่งไปยังช่อง &e#%channel% &7สำเร็จ"
+  welcome-dm-reloaded: "<gradient:#55FF55:#55FFFF>โหลดใหม่แล้ว!</gradient> &7โหลดโมดูลข้อความต้อนรับใหม่แล้ว"
+  config-reloading: "<gradient:#55FFFF:#5555FF>กำลังโหลดใหม่...</gradient> &7กำลังโหลดการตั้งค่าใหม่"
+  announcements-muted: "&aปิดเสียงประกาศแล้ว!"
+  announcements-unmuted: "&aเปิดประกาศอีกครั้งแล้ว!"
 verification:
   code-generated: <gradient:#55FFFF:#5555FF>รหัสยืนยัน</gradient> &8» &e&l%code%
   code-expired: <gradient:#FF5555:#AA0000>รหัสหมดอายุ!</gradient> &7สร้างรหัสใหม่
@@ -47,11 +52,28 @@ verification:
   kick-message: '<gradient:#FF5555:#AA0000>ต้องมีการยืนยัน!</gradient>
 
     &7คุณต้องยืนยันภายใน &e%minutes% &7นาที!'
+  not-linked: "<gradient:#FFAA00:#FF5555>ยังไม่ได้เชื่อมต่อ!</gradient> &7บัญชีของคุณยังไม่ได้เชื่อมต่อกับ Discord"
+  unlink-success: "<gradient:#55FF55:#00AA00>ยกเลิกการเชื่อมต่อแล้ว!</gradient> &7บัญชี Discord ของคุณถูกยกเลิกการเชื่อมต่อแล้ว"
+  locked-out: "<gradient:#FF5555:#AA0000>ลองหลายครั้งเกินไป!</gradient> &7การยืนยันถูกล็อก &e%seconds%&7 วินาที"
+  login-link-required: "<gradient:#55FFFF:#5555FF>เชื่อมต่อบัญชี Discord เพื่อเข้าร่วม</gradient>\n\n&71. เข้าร่วม Discord ของเรา &b%invite%\n&72. พิมพ์ &e/link %code% &7ที่นั่น\n&73. เข้าเซิร์ฟเวอร์อีกครั้ง\n\n&8รหัสใช้ได้ %minutes% นาที"
+  login-role-required: "&cคุณต้องมียศ Discord &e%role% &cเพื่อเข้าร่วม\n&b%invite%"
+  login-not-in-discord: "&cคุณต้องอยู่ในเซิร์ฟเวอร์ Discord ของเราเพื่อเข้าร่วม\n&b%invite%"
+  login-discord-offline: "&eกำลังเริ่มเชื่อมต่อกับ Discord โปรดลองอีกครั้งในหนึ่งนาที"
+  login-try-later: "&eมีผู้เล่นเข้าร่วมมากเกินไป โปรดลองอีกครั้งในไม่กี่นาที"
+  login-unlinked: "&eบัญชี Discord ของคุณถูกยกเลิกการเชื่อมต่อ เข้าร่วมอีกครั้งเพื่อรับรหัสใหม่"
 tickets:
   created: '<gradient:#55FFFF:#5555FF>ตั๋ว #%id%</gradient> &7สร้างแล้ว! เจ้าหน้าที่จะช่วยเหลือเร็วๆ นี้'
   closed: '<gradient:#AAAAAA:#555555>ตั๋ว #%id%</gradient> &7ถูกปิดแล้ว'
   not-found: <gradient:#FF5555:#AA0000>ไม่พบ!</gradient> &7ตั๋วไม่มีอยู่
   max-tickets: <gradient:#FFAA00:#FF5555>ถึงขีดจำกัด!</gradient> &7ถึงจำนวนตั๋วสูงสุดแล้ว
+  created-hint: "&8• &7ประเภท: &e%type% &8• &7ความสำคัญ: &e%priority% &8• &7ติดตามความคืบหน้าใน Discord"
+  handled-by: "&8• &7ดูแลโดย &f%handled_by%"
+  none-open: "&7คุณไม่มีตั๋วที่เปิดอยู่ ใช้ &e/support &7เพื่อสร้าง"
+  which-ticket: "&7คุณมีตั๋วมากกว่าหนึ่งใบ ใช้ &e/support reply <หมายเลข> <ข้อความ>&7 ตั๋วของคุณ: &e/support list"
+  reply-usage: "&eวิธีใช้: /support reply [หมายเลข] <ข้อความ>"
+  reply-failed: "&cส่งคำตอบไม่สำเร็จ โปรดลองอีกครั้ง"
+  questions-start: "&7โปรดตอบคำถามเกี่ยวกับ &e%type% &7พิมพ์ &ecancel &7เพื่อหยุด"
+  questions-cancelled: "&7ไม่มีการสร้างตั๋ว"
 support:
   no-message: <gradient:#FF5555:#FFAA00>ขาดข้อความ!</gradient> &7ระบุข้อความสำหรับตั๋วของคุณ
   created: <gradient:#55FF55:#55FFFF>สร้างตั๋วสนับสนุนแล้ว!</gradient> &7ตรวจสอบ Discord
@@ -70,6 +92,8 @@ chat:
   minecraft-to-discord: '**%player%**: %message%'
   filtered: <gradient:#FF5555:#AA0000>ข้อความถูกบล็อก!</gradient> &7ตัวกรองแชทถูกเปิดใช้งาน
   spam-warning: <gradient:#FFAA00:#FF5555>ช้าลง!</gradient> &7อย่าสแปมในแชท
+  reply-usage: "&eวิธีใช้: /dreply [#หมายเลข] <ข้อความ>&7. คุณยังสามารถคลิกชื่อ Discord ในแชตได้"
+  reply-not-found: "&cไม่มีข้อความ Discord นั้น"
 events:
   player-join: <gradient:#55FF55:#55FFFF>+</gradient> &7%player% เข้าร่วม
   player-leave: <gradient:#FF5555:#FFAA00>-</gradient> &7%player% ออก
@@ -82,6 +106,18 @@ stats:
   mob-kills: '&8▸ <gradient:#55FF55:#00AA00>ฆ่ามอบ</gradient>&8: &f%value%'
   playtime: '&8▸ <gradient:#AA00AA:#FF55FF>เวลาเล่น</gradient>&8: &f%value%'
   not-found: <gradient:#FF5555:#AA0000>ไม่พบ!</gradient> &7สถิติผู้เล่นไม่พร้อมใช้งาน
+  blocks-broken: "&8▸ <gradient:#FFAA00:#FF5555>บล็อกที่ทำลาย</gradient>&8: &f%value%"
+  blocks-placed: "&8▸ <gradient:#55FF55:#55FFFF>บล็อกที่วาง</gradient>&8: &f%value%"
+  damage-dealt: "&8▸ <gradient:#FF5555:#AA0000>ความเสียหายที่ทำ</gradient>&8: &f%value%"
+  damage-taken: "&8▸ <gradient:#AAAAAA:#FFAA00>ความเสียหายที่ได้รับ</gradient>&8: &f%value%"
+  distance-walked: "&8▸ <gradient:#55FFFF:#55FF55>ระยะทางที่เดิน</gradient>&8: &f%value%"
+  jumps: "&8▸ <gradient:#FF55FF:#55FFFF>กระโดด</gradient>&8: &f%value%"
+  fish-caught: "&8▸ <gradient:#00AAFF:#55FFFF>ปลาที่จับได้</gradient>&8: &f%value%"
+  items-crafted: "&8▸ <gradient:#FFAA00:#55FF55>ไอเทมที่คราฟต์</gradient>&8: &f%value%"
+  advancements: "&8▸ <gradient:#FFD700:#FFAA00>ความก้าวหน้า</gradient>&8: &f%value%"
+  footer: ""
+  compare-header: "&bสถิติ: &f%player% &7vs &f%player2%"
+  compare-line: "&8▸ &7%stat%&8: &f%value% &8| &f%value2%"
 moderation:
   ban-success: <gradient:#FF5555:#AA0000>แบนแล้ว!</gradient> &e%player% &7ถูกแบน
   kick-success: <gradient:#FFAA00:#FF5555>เตะแล้ว!</gradient> &e%player% &7ถูกเตะ
@@ -154,3 +190,11 @@ info:
   reload-start: '&bReloading configuration...'
   plugin-info: <gradient:#55FFFF:#5555FF>=== ข้อมูล XDiscordUltimate ===</gradient>
   plugin-version: '&7เวอร์ชัน: &e%version%'
+  plugin-author: "&7ผู้สร้าง: &eXreaLabs"
+  plugin-description: "&7คำอธิบาย: &e%description%"
+  plugin-features: "&7คุณสมบัติ:"
+  plugin-feature-1: "&7• การเชื่อมต่อ Discord กับ Minecraft"
+  plugin-feature-2: "&7• ระบบยืนยันตัวตนผู้เล่น"
+  plugin-feature-3: "&7• ระบบรายงานและตั๋ว"
+  plugin-feature-5: "&7• การเข้าถึงคอนโซลสำหรับผู้ดูแล"
+  plugin-help-reminder: "&7ใช้ &b/discordhelp &7เพื่อเปิดหน้าช่วยเหลืออีกครั้ง!"

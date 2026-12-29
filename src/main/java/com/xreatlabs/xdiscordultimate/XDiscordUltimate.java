@@ -230,6 +230,10 @@ public class XDiscordUltimate extends JavaPlugin {
                 try { Thread.sleep(500); } catch (InterruptedException ignored) {}
             }
 
+            com.xreatlabs.xdiscordultimate.modules.serverstatus.ServerStatusModule status =
+                moduleManager.getModule(com.xreatlabs.xdiscordultimate.modules.serverstatus.ServerStatusModule.class);
+            if (status != null && status.isEnabled()) status.showOffline();
+
             Module loggingModule = moduleManager.getModule("server-logging");
             if (loggingModule != null && loggingModule.isEnabled()) {
                 ((com.xreatlabs.xdiscordultimate.modules.logging.ServerLoggingModule) loggingModule).logServerShutdown();

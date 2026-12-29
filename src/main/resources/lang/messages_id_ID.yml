@@ -22,9 +22,9 @@ errors:
   unknown-subcommand: <gradient:#FF5555:#FFAA00>Subcommand Tidak Dikenal!</gradient> &7'%sub%' bukan subcommand yang valid.
   invalid-discord-id: <gradient:#FF5555:#FFAA00>Format Tidak Valid!</gradient> &7Discord ID harus berupa snowflake numerik.
   whitelist-submission-failed: <gradient:#FF5555:#AA0000>Error!</gradient> &7Gagal mengirim permintaan whitelist.
-  chat-filtered: '&cYour message was blocked by the chat filter.'
-  spam: '&cPlease don''t spam the chat!'
-  max-tickets: <gradient:#FFAA00:#FF5555>Limit Reached!</gradient> &7You already have &e%max% &7open ticket(s). Wait for them to be resolved.
+  chat-filtered: "&cPesanmu diblokir oleh filter chat."
+  spam: "&cJangan spam di chat!"
+  max-tickets: "<gradient:#FFAA00:#FF5555>Batas tercapai!</gradient> &7Kamu sudah punya &e%max% &7tiket terbuka. Tunggu sampai diselesaikan."
 success:
   verified: <gradient:#55FF55:#55FFFF>Sukses!</gradient> &7Akun Anda sekarang terhubung ke Discord!
   ticket-created: <gradient:#55FF55:#55FFFF>Ticket Dibuat!</gradient> &7Periksa Discord untuk pembaruan.
@@ -33,8 +33,13 @@ success:
   debug-enabled: <gradient:#55FF55:#55FFFF>Mode Debug Diaktifkan!</gradient> &7Log detail akan ditampilkan.
   debug-disabled: <gradient:#AAAAAA:#555555>Mode Debug Dinonaktifkan!</gradient> &7Hanya pesan penting yang ditampilkan.
   language-changed: <gradient:#55FF55:#55FFFF>Bahasa Diubah!</gradient> &7Bahasa Anda sekarang diatur ke &e%language%&7.
-  announcements-muted: '&aAnnouncements muted!'
-  announcements-unmuted: '&aAnnouncements unmuted!'
+  admin-added: "<gradient:#55FF55:#55FFFF>Admin ditambahkan!</gradient> &7ID Discord &e%id% &7sekarang menjadi administrator."
+  admin-removed: "<gradient:#55FF55:#55FFFF>Admin dihapus!</gradient> &7ID Discord &e%id% &7bukan lagi administrator."
+  embed-sent: "<gradient:#55FF55:#55FFFF>Embed terkirim!</gradient> &7Berhasil dikirim ke channel &e#%channel%&7."
+  welcome-dm-reloaded: "<gradient:#55FF55:#55FFFF>Dimuat ulang!</gradient> &7Modul DM sambutan telah dimuat ulang."
+  config-reloading: "<gradient:#55FFFF:#5555FF>Memuat ulang...</gradient> &7Konfigurasi sedang dimuat ulang."
+  announcements-muted: "&aPengumuman dibisukan!"
+  announcements-unmuted: "&aPengumuman diaktifkan lagi!"
 verification:
   code-generated: <gradient:#55FFFF:#5555FF>Kode Verifikasi</gradient> &8» &e&l%code%
   code-expired: <gradient:#FF5555:#AA0000>Kode Kadaluarsa!</gradient> &7Buat kode baru.
@@ -47,11 +52,28 @@ verification:
   kick-message: '<gradient:#FF5555:#AA0000>Verifikasi Diperlukan!</gradient>
 
     &7Anda harus memverifikasi dalam &e%minutes% &7menit!'
+  not-linked: "<gradient:#FFAA00:#FF5555>Belum tertaut!</gradient> &7Akunmu belum tertaut ke Discord."
+  unlink-success: "<gradient:#55FF55:#00AA00>Tautan dilepas!</gradient> &7Akun Discord-mu sudah tidak tertaut."
+  locked-out: "<gradient:#FF5555:#AA0000>Terlalu banyak percobaan!</gradient> &7Verifikasi dikunci selama &e%seconds%&7 detik."
+  login-link-required: "<gradient:#55FFFF:#5555FF>Tautkan akun Discord-mu untuk masuk</gradient>\n\n&71. Gabung ke Discord kami &b%invite%\n&72. Ketik &e/link %code% &7di sana\n&73. Masuk lagi\n\n&8Kode berlaku selama %minutes% menit."
+  login-role-required: "&cKamu memerlukan role Discord &e%role% &cuntuk masuk.\n&b%invite%"
+  login-not-in-discord: "&cKamu harus berada di server Discord kami untuk masuk.\n&b%invite%"
+  login-discord-offline: "&eKoneksi ke Discord sedang dimulai. Coba lagi dalam satu menit."
+  login-try-later: "&eTerlalu banyak pemain yang masuk. Coba lagi dalam beberapa menit."
+  login-unlinked: "&eAkun Discord-mu sudah tidak tertaut. Masuk lagi untuk mendapat kode baru."
 tickets:
   created: '<gradient:#55FFFF:#5555FF>Tiket #%id%</gradient> &7dibuat! Staf akan segera membantu.'
   closed: '<gradient:#AAAAAA:#555555>Tiket #%id%</gradient> &7telah ditutup.'
   not-found: <gradient:#FF5555:#AA0000>Tidak Ditemukan!</gradient> &7Tiket tidak ada.
   max-tickets: <gradient:#FFAA00:#FF5555>Batas Tercapai!</gradient> &7Mencapai jumlah tiket terbuka maksimum.
+  created-hint: "&8• &7Jenis: &e%type% &8• &7Prioritas: &e%priority% &8• &7Lihat perkembangan di Discord."
+  handled-by: "&8• &7Ditangani oleh &f%handled_by%"
+  none-open: "&7Kamu tidak punya tiket terbuka. Gunakan &e/support &7untuk membuatnya."
+  which-ticket: "&7Kamu punya lebih dari satu tiket. Gunakan &e/support reply <nomor> <pesan>&7. Tiketmu: &e/support list"
+  reply-usage: "&ePenggunaan: /support reply [nomor] <pesan>"
+  reply-failed: "&cBalasanmu tidak dapat dikirim. Coba lagi."
+  questions-start: "&7Jawab beberapa pertanyaan untuk &e%type%&7. Ketik &ecancel &7untuk berhenti."
+  questions-cancelled: "&7Tidak ada tiket yang dibuat."
 support:
   no-message: <gradient:#FF5555:#FFAA00>Pesan Hilang!</gradient> &7Sediakan pesan untuk tiket Anda.
   created: <gradient:#55FF55:#55FFFF>Tiket Dukungan Dibuat!</gradient> &7Periksa Discord.
@@ -70,6 +92,8 @@ chat:
   minecraft-to-discord: '**%player%**: %message%'
   filtered: <gradient:#FF5555:#AA0000>Pesan Diblokir!</gradient> &7Filter chat diaktifkan.
   spam-warning: <gradient:#FFAA00:#FF5555>Pelan-pelan!</gradient> &7Jangan spam chat.
+  reply-usage: "&ePenggunaan: /dreply [#nomor] <pesan>&7. Kamu juga bisa mengklik nama Discord di chat."
+  reply-not-found: "&cPesan Discord itu tidak ada."
 events:
   player-join: <gradient:#55FF55:#55FFFF>+</gradient> &7%player% bergabung
   player-leave: <gradient:#FF5555:#FFAA00>-</gradient> &7%player% pergi
@@ -82,6 +106,18 @@ stats:
   mob-kills: '&8▸ <gradient:#55FF55:#00AA00>Kills Mob</gradient>&8: &f%value%'
   playtime: '&8▸ <gradient:#AA00AA:#FF55FF>Waktu Bermain</gradient>&8: &f%value%'
   not-found: <gradient:#FF5555:#AA0000>Tidak Ditemukan!</gradient> &7Statistik pemain tidak tersedia.
+  blocks-broken: "&8▸ <gradient:#FFAA00:#FF5555>Blok dihancurkan</gradient>&8: &f%value%"
+  blocks-placed: "&8▸ <gradient:#55FF55:#55FFFF>Blok dipasang</gradient>&8: &f%value%"
+  damage-dealt: "&8▸ <gradient:#FF5555:#AA0000>Kerusakan diberikan</gradient>&8: &f%value%"
+  damage-taken: "&8▸ <gradient:#AAAAAA:#FFAA00>Kerusakan diterima</gradient>&8: &f%value%"
+  distance-walked: "&8▸ <gradient:#55FFFF:#55FF55>Jarak berjalan</gradient>&8: &f%value%"
+  jumps: "&8▸ <gradient:#FF55FF:#55FFFF>Lompatan</gradient>&8: &f%value%"
+  fish-caught: "&8▸ <gradient:#00AAFF:#55FFFF>Ikan ditangkap</gradient>&8: &f%value%"
+  items-crafted: "&8▸ <gradient:#FFAA00:#55FF55>Barang dibuat</gradient>&8: &f%value%"
+  advancements: "&8▸ <gradient:#FFD700:#FFAA00>Kemajuan</gradient>&8: &f%value%"
+  footer: ""
+  compare-header: "&bStatistik: &f%player% &7vs &f%player2%"
+  compare-line: "&8▸ &7%stat%&8: &f%value% &8| &f%value2%"
 moderation:
   ban-success: <gradient:#FF5555:#AA0000>Diban!</gradient> &e%player% &7telah diban.
   kick-success: <gradient:#FFAA00:#FF5555>Dikick!</gradient> &e%player% &7telah dikick.
@@ -154,3 +190,11 @@ info:
   reload-start: '&bReloading configuration...'
   plugin-info: <gradient:#55FFFF:#5555FF>=== Informasi XDiscordUltimate ===</gradient>
   plugin-version: '&7Versi: &e%version%'
+  plugin-author: "&7Pembuat: &eXreaLabs"
+  plugin-description: "&7Deskripsi: &e%description%"
+  plugin-features: "&7Fitur:"
+  plugin-feature-1: "&7• Integrasi Discord dan Minecraft"
+  plugin-feature-2: "&7• Sistem verifikasi pemain"
+  plugin-feature-3: "&7• Sistem laporan dan tiket"
+  plugin-feature-5: "&7• Akses konsol untuk admin"
+  plugin-help-reminder: "&7Gunakan &b/discordhelp &7untuk membuka bantuan lagi!"

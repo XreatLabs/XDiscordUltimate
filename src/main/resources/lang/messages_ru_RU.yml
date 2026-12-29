@@ -22,9 +22,9 @@ errors:
   unknown-subcommand: <gradient:#FF5555:#FFAA00>Неизвестная Подкоманда!</gradient> &7'%sub%' не является допустимой подкомандой.
   invalid-discord-id: <gradient:#FF5555:#FFAA00>Неверный Формат!</gradient> &7ID Discord должен быть числовым snowflake.
   whitelist-submission-failed: <gradient:#FF5555:#AA0000>Ошибка!</gradient> &7Не удалось отправить запрос в белый список.
-  chat-filtered: '&cYour message was blocked by the chat filter.'
-  spam: '&cPlease don''t spam the chat!'
-  max-tickets: <gradient:#FFAA00:#FF5555>Limit Reached!</gradient> &7You already have &e%max% &7open ticket(s). Wait for them to be resolved.
+  chat-filtered: "&cВаше сообщение заблокировано фильтром чата."
+  spam: "&cНе спамьте в чате!"
+  max-tickets: "<gradient:#FFAA00:#FF5555>Достигнут лимит!</gradient> &7Ваших открытых тикетов: &e%max%&7. Дождитесь их решения."
 success:
   verified: <gradient:#55FF55:#55FFFF>Успех!</gradient> &7Ваш аккаунт теперь привязан к Discord!
   ticket-created: <gradient:#55FF55:#55FFFF>Тикет Создан!</gradient> &7Проверьте Discord для обновлений.
@@ -33,8 +33,13 @@ success:
   debug-enabled: <gradient:#55FF55:#55FFFF>Режим Отладки Включен!</gradient> &7Будут показаны подробные логи.
   debug-disabled: <gradient:#AAAAAA:#555555>Режим Отладки Выключен!</gradient> &7Будут показаны только важные сообщения.
   language-changed: <gradient:#55FF55:#55FFFF>Язык Изменен!</gradient> &7Ваш язык теперь установлен на &e%language%&7.
-  announcements-muted: '&aAnnouncements muted!'
-  announcements-unmuted: '&aAnnouncements unmuted!'
+  admin-added: "<gradient:#55FF55:#55FFFF>Администратор добавлен!</gradient> &7Discord ID &e%id% &7теперь администратор."
+  admin-removed: "<gradient:#55FF55:#55FFFF>Администратор удалён!</gradient> &7Discord ID &e%id% &7больше не администратор."
+  embed-sent: "<gradient:#55FF55:#55FFFF>Embed отправлен!</gradient> &7Успешно отправлено в канал &e#%channel%&7."
+  welcome-dm-reloaded: "<gradient:#55FF55:#55FFFF>Перезагружено!</gradient> &7Модуль приветственных сообщений перезагружен."
+  config-reloading: "<gradient:#55FFFF:#5555FF>Перезагрузка...</gradient> &7Конфигурация перезагружается."
+  announcements-muted: "&aОбъявления отключены!"
+  announcements-unmuted: "&aОбъявления снова включены!"
 verification:
   code-generated: <gradient:#55FFFF:#5555FF>Код Верификации</gradient> &8» &e&l%code%
   code-expired: <gradient:#FF5555:#AA0000>Код Истёк!</gradient> &7Сгенерируйте новый.
@@ -47,11 +52,28 @@ verification:
   kick-message: '<gradient:#FF5555:#AA0000>Требуется Верификация!</gradient>
 
     &7Вы должны верифицироваться в течение &e%minutes% &7минут!'
+  not-linked: "<gradient:#FFAA00:#FF5555>Не привязан!</gradient> &7Ваш аккаунт не привязан к Discord."
+  unlink-success: "<gradient:#55FF55:#00AA00>Аккаунты отвязаны!</gradient> &7Ваш аккаунт Discord отвязан."
+  locked-out: "<gradient:#FF5555:#AA0000>Слишком много попыток!</gradient> &7Подтверждение заблокировано на &e%seconds%&7 с."
+  login-link-required: "<gradient:#55FFFF:#5555FF>Привяжите аккаунт Discord, чтобы войти</gradient>\n\n&71. Зайдите в наш Discord &b%invite%\n&72. Введите там &e/link %code%\n&73. Войдите снова\n\n&8Код действует %minutes% мин."
+  login-role-required: "&cДля входа нужна роль Discord &e%role%&c.\n&b%invite%"
+  login-not-in-discord: "&cДля входа нужно быть на нашем сервере Discord.\n&b%invite%"
+  login-discord-offline: "&eПодключение к Discord запускается. Попробуйте снова через минуту."
+  login-try-later: "&eВходит слишком много игроков. Попробуйте снова через несколько минут."
+  login-unlinked: "&eВаш аккаунт Discord отвязан. Войдите снова, чтобы получить новый код."
 tickets:
   created: '<gradient:#55FFFF:#5555FF>Тикет #%id%</gradient> &7создан! Скоро поможет персонал.'
   closed: '<gradient:#AAAAAA:#555555>Тикет #%id%</gradient> &7был закрыт.'
   not-found: <gradient:#FF5555:#AA0000>Не Найдено!</gradient> &7Тикет не существует.
   max-tickets: <gradient:#FFAA00:#FF5555>Лимит Достигнут!</gradient> &7Максимум открытых тикетов достигнут.
+  created-hint: "&8• &7Тип: &e%type% &8• &7Приоритет: &e%priority% &8• &7Следите за новостями в Discord."
+  handled-by: "&8• &7Обработал(а) &f%handled_by%"
+  none-open: "&7У вас нет открытых тикетов. Создать новый: &e/support&7."
+  which-ticket: "&7У вас несколько тикетов. Используйте &e/support reply <номер> <сообщение>&7. Ваши тикеты: &e/support list"
+  reply-usage: "&eИспользование: /support reply [номер] <сообщение>"
+  reply-failed: "&cНе удалось отправить ответ. Попробуйте снова."
+  questions-start: "&7Ответьте на несколько вопросов: &e%type%&7. Введите &ecancel&7, чтобы прервать."
+  questions-cancelled: "&7Тикет не создан."
 support:
   no-message: <gradient:#FF5555:#FFAA00>Сообщение Отсутствует!</gradient> &7Укажите сообщение для вашего тикета.
   created: <gradient:#55FF55:#55FFFF>Тикет Поддержки Создан!</gradient> &7Проверьте Discord.
@@ -70,6 +92,8 @@ chat:
   minecraft-to-discord: '**%player%**: %message%'
   filtered: <gradient:#FF5555:#AA0000>Сообщение Заблокировано!</gradient> &7Фильтр чата активирован.
   spam-warning: <gradient:#FFAA00:#FF5555>Помедленнее!</gradient> &7Не спамьте в чате.
+  reply-usage: "&eИспользование: /dreply [#номер] <сообщение>&7. Также можно нажать на имя из Discord в чате."
+  reply-not-found: "&cТакого сообщения в Discord нет."
 events:
   player-join: <gradient:#55FF55:#55FFFF>+</gradient> &7%player% вошёл
   player-leave: <gradient:#FF5555:#FFAA00>-</gradient> &7%player% вышел
@@ -82,6 +106,18 @@ stats:
   mob-kills: '&8▸ <gradient:#55FF55:#00AA00>Убийство Мобов</gradient>&8: &f%value%'
   playtime: '&8▸ <gradient:#AA00AA:#FF55FF>Время Игры</gradient>&8: &f%value%'
   not-found: <gradient:#FF5555:#AA0000>Не Найдено!</gradient> &7Статистика игрока недоступна.
+  blocks-broken: "&8▸ <gradient:#FFAA00:#FF5555>Сломано блоков</gradient>&8: &f%value%"
+  blocks-placed: "&8▸ <gradient:#55FF55:#55FFFF>Поставлено блоков</gradient>&8: &f%value%"
+  damage-dealt: "&8▸ <gradient:#FF5555:#AA0000>Нанесено урона</gradient>&8: &f%value%"
+  damage-taken: "&8▸ <gradient:#AAAAAA:#FFAA00>Получено урона</gradient>&8: &f%value%"
+  distance-walked: "&8▸ <gradient:#55FFFF:#55FF55>Пройдено</gradient>&8: &f%value%"
+  jumps: "&8▸ <gradient:#FF55FF:#55FFFF>Прыжки</gradient>&8: &f%value%"
+  fish-caught: "&8▸ <gradient:#00AAFF:#55FFFF>Поймано рыбы</gradient>&8: &f%value%"
+  items-crafted: "&8▸ <gradient:#FFAA00:#55FF55>Создано предметов</gradient>&8: &f%value%"
+  advancements: "&8▸ <gradient:#FFD700:#FFAA00>Достижения</gradient>&8: &f%value%"
+  footer: ""
+  compare-header: "&bСтатистика: &f%player% &7vs &f%player2%"
+  compare-line: "&8▸ &7%stat%&8: &f%value% &8| &f%value2%"
 moderation:
   ban-success: <gradient:#FF5555:#AA0000>Забанен!</gradient> &e%player% &7был забанен.
   kick-success: <gradient:#FFAA00:#FF5555>Кикнут!</gradient> &e%player% &7был кикнут.
@@ -154,3 +190,11 @@ info:
   reload-start: '&bReloading configuration...'
   plugin-info: <gradient:#55FFFF:#5555FF>=== Информация XDiscordUltimate ===</gradient>
   plugin-version: '&7Версия: &e%version%'
+  plugin-author: "&7Автор: &eXreaLabs"
+  plugin-description: "&7Описание: &e%description%"
+  plugin-features: "&7Возможности:"
+  plugin-feature-1: "&7• Связь Discord и Minecraft"
+  plugin-feature-2: "&7• Система подтверждения игроков"
+  plugin-feature-3: "&7• Система жалоб и тикетов"
+  plugin-feature-5: "&7• Доступ к консоли для администраторов"
+  plugin-help-reminder: "&7Используйте &b/discordhelp&7, чтобы снова открыть справку!"

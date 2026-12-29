@@ -94,12 +94,6 @@ public class MessageManager {
 
         messagesConfig = loadLocaleFile(language);
 
-        InputStream defConfigStream = plugin.getResource(LANG_FOLDER + "/" + MESSAGES_PREFIX + DEFAULT_LANGUAGE + ".yml");
-        if (defConfigStream != null) {
-            YamlConfiguration defConfig = YamlConfiguration.loadConfiguration(new InputStreamReader(defConfigStream, java.nio.charset.StandardCharsets.UTF_8));
-            messagesConfig.setDefaults(defConfig);
-        }
-
         // Validate the config has content
         if (messagesConfig.getKeys(false).isEmpty()) {
             plugin.getLogger().warning("Messages file for " + language + " is empty! Falling back to " + DEFAULT_LANGUAGE);
@@ -142,13 +136,23 @@ public class MessageManager {
         FileConfiguration config = YamlConfiguration.loadConfiguration(localeFile);
         localeConfigs.put(locale, config);
 
-        InputStream defConfigStream = plugin.getResource(LANG_FOLDER + "/" + MESSAGES_PREFIX + DEFAULT_LANGUAGE + ".yml");
-        if (defConfigStream != null) {
-            YamlConfiguration defConfig = YamlConfiguration.loadConfiguration(new InputStreamReader(defConfigStream, java.nio.charset.StandardCharsets.UTF_8));
-            config.setDefaults(defConfig);
+        // Messages that are new in an update are missing from the file: use the bundled translation, then English
+        YamlConfiguration english = bundled(DEFAULT_LANGUAGE);
+        YamlConfiguration translated = locale.equals(DEFAULT_LANGUAGE) ? null : bundled(locale);
+        if (translated != null) {
+            if (english != null) translated.setDefaults(english);
+            config.setDefaults(translated);
+        } else if (english != null) {
+            config.setDefaults(english);
         }
 
         return config;
+    }
+
+    private YamlConfiguration bundled(String locale) {
+        InputStream in = plugin.getResource(LANG_FOLDER + "/" + MESSAGES_PREFIX + locale + ".yml");
+        return in == null ? null
+            : YamlConfiguration.loadConfiguration(new InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8));
     }
 
     private String findBundledLanguageResource(String language) {
