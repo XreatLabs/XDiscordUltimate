@@ -106,7 +106,7 @@ help:
   stats: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/stats [player] &8- &7Zobrazit statistiky'
   report: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/report <player> <reason> &8- &7Nahlásit hráče'
   must-verify: <gradient:#FFAA00:#FF5555>Vyžadována Ověření!</gradient> &7Pro nahlášení hráčů musíte ověřit svůj Discord účet. Použijte &e/verify &7na Discord.
-  help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/help &8- &7Zobrazit toto menu'
+  help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/discordhelp &8- &7Zobrazit toto menu'
 commands:
   verify: Propojte svůj Discord účet s Minecraft
   support: Vytvořte podpůrný ticket pro pomoc personálu

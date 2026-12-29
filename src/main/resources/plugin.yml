@@ -13,7 +13,7 @@ commands:
     description: Link your Discord account with Minecraft
     usage: /<command> <code>
     permission: xdiscord.verify
-    aliases: [link, discord]
+    aliases: [link]
 
   unlink:
     description: Unlink your Discord account from Minecraft
@@ -21,11 +21,11 @@ commands:
     permission: xdiscord.unlink
 
   support:
-    description: Open a support ticket on Discord
-    usage: /<command> <message>
+    description: Open a support ticket on Discord, or answer one
+    usage: /<command> [message | reply [number] <message> | list]
     aliases: [ticket]
 
-  help:
+  discordhelp:
     description: Show XDiscordUltimate help GUI
     usage: /<command> [category]
     aliases: [xhelp, xdhelp]
@@ -48,7 +48,7 @@ commands:
 
   xdiscord:
     description: Main XDiscordUltimate command
-    usage: /<command> [setup|reload|status|modules|stats|debug|admin|export|help]
+    usage: /<command> [setup|reconnect|reload|status|modules|stats|debug|admin|export|help]
     permission: xdiscord.admin
     aliases: [xdu, xdiscordultimate]
 
@@ -84,6 +84,12 @@ commands:
     permission: xdiscord.whitelist
     aliases: [wlrequest, requestwhitelist]
 
+  dreply:
+    description: Reply to a Discord message from Minecraft
+    usage: /<command> [#number] <message>
+    permission: xdiscord.reply
+    aliases: [discordreply]
+
   language:
     description: Change your language preference
     usage: /<command> [locale]
@@ -108,6 +114,7 @@ permissions:
       xdiscord.bypass.verification: true
       xdiscord.bypass.filter: true
       xdiscord.language: true
+      xdiscord.reply: true
 
   xdiscord.admin:
     description: Administrative permissions
@@ -160,6 +167,10 @@ permissions:
   xdiscord.bypass.filter:
     description: Bypass chat filter
     default: false
+
+  xdiscord.reply:
+    description: Reply to Discord messages from Minecraft
+    default: true
 
   xdiscord.language:
     description: Change language preference

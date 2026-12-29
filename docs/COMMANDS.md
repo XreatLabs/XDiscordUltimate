@@ -4,12 +4,14 @@
 
 | Command | Aliases | Permission | Description |
 |---------|---------|------------|-------------|
-| `/verify <code>` | `link`, `discord` | `xdiscord.verify` | Link your Minecraft account using a code from the Discord `/verify` command |
+| `/verify <code>` | `link` | `xdiscord.verify` | Link your Minecraft account using a code from the Discord `/verify` command |
 | `/unlink` | - | `xdiscord.unlink` | Unlink your own Discord account |
 | `/support [message]` | `ticket` | `xdiscord.support` | Open the ticket GUI, or create a ticket with a message. Requires a linked account |
 | `/report <player> <reason>` | `reportplayer` | `xdiscord.report` | Report an online player to Discord moderators. Requires a linked account |
+| `/support reply [number] <message>`, `/support list` | `ticket` | `xdiscord.support` | Answer or list your open tickets |
+| `/dreply [#number] <message>` | `discordreply` | `xdiscord.reply` | Answer a Discord message |
 | `/stats [player]` | `playerstats`, `pstats` | - | Show stats for a player, or `/stats compare <p1> <p2>` |
-| `/help [category]` | `xhelp`, `xdhelp` | - | Open the help GUI |
+| `/discordhelp [category]` | `xhelp`, `xdhelp` | - | Open the help GUI |
 | `/discord` | `disc`, `invite` | - | Show the Discord invite from `discord.invite-url` |
 | `/language [locale]` | `lang`, `locale` | `xdiscord.language` | Set your language; console sets the server default |
 | `/announce <message>` | - | `xdiscord.announce` | Broadcast to Discord and in-game |
@@ -20,13 +22,12 @@
 | `/whitelistrequest <username>` | `wlrequest`, `requestwhitelist` | `xdiscord.whitelist` | Submit a whitelist request. Before 1.3.1 this was `/whitelist` |
 | `/xdiscord ...` | `xdu`, `xdiscordultimate` | `xdiscord.admin` | Main admin command, see below |
 
-Note that plugin.yml declares `discord` as an alias of `/verify` while a separate `/discord` invite command also exists, so that label is ambiguous. Use `/verify <code>` or `/link <code>` to enter a code.
-
 ## /xdiscord subcommands
 
 | Subcommand | Description |
 |------------|-------------|
-| `/xdiscord setup` | Interactive wizard: bot token, guild ID, chat channel ID |
+| `/xdiscord setup` | Interactive wizard: checks the bot token, lists your servers and channels, and connects without a restart |
+| `/xdiscord reconnect` | Connect the bot again, for example after changing the token |
 | `/xdiscord reload [module]` | Reload all configuration, or a single module by config key or name |
 | `/xdiscord status` (alias `info`) | Show version, Discord/database state, modules, memory, players |
 | `/xdiscord modules` | List every module with enabled state and description |
@@ -52,8 +53,10 @@ Core commands are registered by the plugin; module commands only appear when the
 | `/announce` | `<message> [title]` | core | Announcement to all players |
 | `/online` | - | core | Quick online list |
 | `/info` | - | core | Plugin info and version |
+| `/setup` | - | core | Choose features, channels and roles. Discord Administrators only |
+| `/link` | `<code>` | verification | Link with the code shown when joining the server |
 | `/verify` | - | verification | Reply with a verification code (expires per `code-expiry-minutes`) |
-| `/ticket` | `create [subject] [priority]`, `close [reason]`, `adduser <user>`, `removeuser <user>`, `info`, `priority <level>` | tickets | Ticket channel management |
+| `/ticket` | `create [subject] [priority]`, `close [reason]`, `reopen`, `unclaim`, `stats [days]`, `adduser <user>`, `removeuser <user>`, `info`, `priority <level>` | tickets | Ticket channel management |
 | `/ticket edit` | `title <title>`, `description <text>`, `priority <level>`, `addbutton <label> <style> [target]`, `removebutton <label>` | tickets | Edit the current ticket |
 | `/leaderboard` | `kills`, `deaths`, `kd`, `playtime`, `mobs`, `blocks-mined`, `blocks-placed`, `distance` | leaderboard | Top lists |
 | `/announcement` | `list`, `send <message> [title]`, `test` | announcements | Scheduled/custom announcements |

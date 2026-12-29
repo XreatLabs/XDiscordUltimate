@@ -26,7 +26,9 @@ Keys under `features.chat-bridge`:
 | `play-mention-sound` | `true` | Play a sound when the player is mentioned. |
 | `convert-emojis` | `true` | Convert Discord emojis for Minecraft. |
 | `strip-discord-formatting` | `false` | Remove Discord markdown before relaying. |
-| `show-typing-indicator` | `true` | Show typing-state hints. |
+| `show-typing-indicator` | `true` | Show who is typing in Discord above the hotbar. |
+| `hover-details` | `true` | Show username, roles and Minecraft name when pointing at a Discord name. |
+| `allow-replies` | `true` | Click a Discord name, or use `/dreply`, to answer that message. |
 | `show-player-prefix` | `true` | Include the Minecraft prefix. |
 | `show-player-suffix` | `false` | Include the Minecraft suffix. |
 | `discord-username-format` | `"%prefix%%player%"` | Name format used in Discord. |
@@ -37,14 +39,19 @@ Player event texts come from `messages.join-message`, `messages.leave-message`, 
 
 ## Commands
 
-None. Chat and player events are relayed automatically.
+- `/dreply [#number] <message>` (alias `/discordreply`) - answers a Discord message. Without a number it answers the newest one. The answer also appears in Minecraft chat, so mutes and filters apply.
+
+Chat and player events are relayed automatically.
 
 ## Permissions
 
-None.
+- `xdiscord.reply` (default true) - use `/dreply`.
 
 ## Notes
 
+- Links from Discord can be clicked. Color codes typed by Discord users are shown as text.
+- The last 200 Discord messages can be answered, until the server restarts.
+- Join, leave, death and advancement messages are not sent for vanished players.
 - Webhook messages never ping `@everyone`, roles or users.
 - Prefer `chat-channel-id` over the channel name; names break when a channel is renamed.
 - Join, leave, and death embeds include the player avatar and use Discord shortcodes such as `:arrow_right:` in the default messages.

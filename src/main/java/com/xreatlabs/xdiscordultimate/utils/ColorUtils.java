@@ -174,23 +174,23 @@ public class ColorUtils {
     public static String parseFormattingTags(String message) {
         message = BOLD_PATTERN.matcher(message).replaceAll(result -> {
             String content = result.group(1) != null ? result.group(1) : result.group(2);
-            return "&l" + content + "&r";
+            return Matcher.quoteReplacement("&l" + content + "&r");
         });
 
         message = ITALIC_PATTERN.matcher(message).replaceAll(result -> {
             String content = result.group(1) != null ? result.group(1) :
                            (result.group(2) != null ? result.group(2) : result.group(3));
-            return "&o" + content + "&r";
+            return Matcher.quoteReplacement("&o" + content + "&r");
         });
 
         message = UNDERLINE_PATTERN.matcher(message).replaceAll(result -> {
             String content = result.group(1) != null ? result.group(1) : result.group(2);
-            return "&n" + content + "&r";
+            return Matcher.quoteReplacement("&n" + content + "&r");
         });
 
         message = STRIKETHROUGH_PATTERN.matcher(message).replaceAll(result -> {
             String content = result.group(1) != null ? result.group(1) : result.group(2);
-            return "&m" + content + "&r";
+            return Matcher.quoteReplacement("&m" + content + "&r");
         });
 
         message = message.replace("<red>", "&c").replace("</red>", "&r");
@@ -213,6 +213,11 @@ public class ColorUtils {
         message = message.replace("<reset>", "&r").replace("<r>", "&r");
 
         return message;
+    }
+
+    /** Remove everything that {@link #parse} would turn into formatting. */
+    public static String stripCodes(String text) {
+        return text.replaceAll("[&§<>]", "");
     }
 
     public static String gradient(String text, String startHex, String endHex) {

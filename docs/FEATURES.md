@@ -27,7 +27,7 @@ XDiscordUltimate is built from modules. Each module is toggled under `features.<
 
 ## Chat Bridge
 
-Relays chat in both directions with `minecraft-to-discord` and `discord-to-minecraft` toggles. Supports webhook relay (`use-webhook`, `webhook-url`, `auto-create-webhook`), attachments (`relay-attachments`, `show-attachment-links`), mentions, emoji conversion, and per-direction formats set under `features.chat-bridge` or overridden in the `messages` section.
+Relays chat in both directions with `minecraft-to-discord` and `discord-to-minecraft` toggles. Supports webhook relay (`use-webhook`, `webhook-url`, `auto-create-webhook`), attachments (`relay-attachments`, `show-attachment-links`), mentions, emoji conversion, clickable links, hover details, replies from Minecraft (`/dreply`), and per-direction formats set under `features.chat-bridge` or overridden in the `messages` section.
 
 ## Server Logging
 
@@ -35,7 +35,7 @@ Posts join/leave, deaths, advancements, commands, and server events to `logs-cha
 
 ## Verification
 
-`/verify` in Discord returns a code; `/verify <code>` in-game links the accounts. Supports `one-time-only`, `verified-role` and `verified-group` rewards, `sync-nickname`, code length/expiry, failed-attempt cooldowns, and lockout. `/xdiscord unlink <player>` and `/unlink` remove links and fire the unlink event.
+`/verify` in Discord returns a code; `/verify <code>` in-game links the accounts. `require-link-to-join` and `required-role` can stop unlinked players from joining. Supports `one-time-only`, `verified-role` and `verified-group` rewards, `sync-nickname`, code length/expiry, failed-attempt cooldowns, and lockout. `/xdiscord unlink <player>` and `/unlink` remove links and fire the unlink event.
 
 ## Server Control
 
@@ -47,7 +47,7 @@ Periodically checks TPS and RAM usage against `tps-threshold` and `ram-threshold
 
 ## Tickets
 
-Ticket panel posted in `ticket-panel-channel`, category and support role configurable, optional ticket `types` with their own buttons and categories. Supports per-player open limits, creation cooldown, auto-close with warning, player close, 1-5 star feedback DMs, participants (`/ticket adduser`, `/ticket removeuser`), and text or HTML transcripts. In-game `/support` opens a ticket GUI.
+Ticket panel posted in `ticket-panel-channel`, category and support role configurable, optional ticket `types` with their own buttons and categories. Supports per-player open limits, creation cooldown, auto-close with warning, player close, 1-5 star feedback DMs, participants (`/ticket adduser`, `/ticket removeuser`), reopening, unclaiming, staff stats, and text or HTML transcripts. In-game `/support` opens a ticket GUI, and staff replies appear in Minecraft, where `/support reply` answers them.
 
 ## Moderation
 
@@ -108,5 +108,5 @@ Config-driven button panels under `features.role-menus.panels`. Each option togg
 ## Integrations
 
 - `integrations.vault-reward` pays a Vault amount when a player verifies.
-- `integrations.luckperms-role-sync` mirrors LuckPerms primary groups onto Discord roles using `mappings`.
+- `integrations.luckperms-role-sync` keeps LuckPerms groups and Discord roles the same using `mappings`, in one direction or both.
 - LuckPerms, PlaceholderAPI, and Vault are optional; only the features that need them are affected when they are missing.

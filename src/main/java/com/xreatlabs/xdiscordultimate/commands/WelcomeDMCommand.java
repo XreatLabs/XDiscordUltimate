@@ -1,5 +1,6 @@
 package com.xreatlabs.xdiscordultimate.commands;
 
+import com.xreatlabs.xdiscordultimate.utils.Vanish;
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
 import com.xreatlabs.xdiscordultimate.modules.welcomedm.WelcomeDMModule;
 import com.xreatlabs.xdiscordultimate.utils.ColorUtils;
@@ -117,7 +118,7 @@ public class WelcomeDMCommand implements CommandExecutor, TabCompleter {
             return filter(Arrays.asList("test", "reload", "help"), args[0]);
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("test")) {
-            return Bukkit.getOnlinePlayers().stream()
+            return Vanish.visiblePlayers().stream()
                 .map(Player::getName)
                 .filter(n -> n.toLowerCase().startsWith(args[1].toLowerCase()))
                 .collect(Collectors.toList());

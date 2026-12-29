@@ -27,9 +27,13 @@ Main file: `plugins/XDiscordUltimate/config.yml`. It is created from the jar on 
 | `spigot-resource-id` | 127923 | Spigot resource ID for update checks (0 = disabled) |
 | `modrinth-project` | xdiscordultimate | Modrinth project slug or ID for update checks ("" = disabled) |
 
+## Updating
+
+`config-version` tells the plugin how old the file is. When an update adds options, they are inserted into config.yml with their comments; your values and comments stay. The old file is kept as `config-before-<version>.yml`.
+
 ## features
 
-Every module has a `features.<name>.enabled` toggle. Registered modules:
+Every module has a `features.<name>.enabled` toggle. New installs start with `chat-bridge`, `verification` and `player-stats` on and everything else off. Registered modules:
 
 | Config key | Module |
 |------------|--------|
@@ -64,12 +68,14 @@ Notable module keys:
 | `verification.verified-group` | LuckPerms group granted on verify |
 | `verification.code-length` / `code-expiry-minutes` | Code generation settings |
 | `verification.failed-attempt-cooldown-seconds` / `max-verify-attempts` / `verify-lockout-seconds` | Brute-force protection |
+| `verification.require-link-to-join` / `required-role` / `bypass-players` / `allow-when-discord-offline` | Who may join the server |
 | `verification.one-time-only` / `kick-after-minutes` / `whitelist-mode` | Verification behavior |
 | `tickets.ticket-panel-channel` / `ticket-category` / `support-role` | Where the panel lives and who handles tickets |
 | `tickets.max-open-tickets` / `creation-cooldown-seconds` / `auto-close-hours` | Limits and lifecycle |
 | `moderation.auto-moderate` / `filter-words` / `report-cooldown-minutes` | Filter and reports |
 | `moderation.sync-bans` / `sync-kicks` / `sync-mutes` / `muted-role` | Discord/Minecraft moderation sync |
 | `server-control.allowed-commands` | Per-command allow flags (`restart`, `stop`, `kick`, `tps`, `list`) |
+| `server-control.channel` | Control channel ID or name |
 | `server-control.require-role` / `control-role` | Discord role gate for server control |
 | `admin-alerts.tps-threshold` / `ram-threshold` / `check-interval` | Alert thresholds |
 | `player-stats.lines` | Enable/rename each stat line by id (kills, playtime, and so on) |
@@ -89,9 +95,8 @@ Notable module keys:
 | `guild-name` | Display name used by `/discord` |
 | `invite-url` | Invite link used by `/discord` (opens a menu) and `/invite` |
 | `text-command-prefix` | Prefix for legacy text commands (default `!`); this is the key the bot reads |
-| `commands.use-slash-commands` / `commands.legacy-prefix` | Command settings declared in the shipped config |
 | `activity.type` / `activity.text` / `activity.status` | Bot presence (text supports `%players%` and `%max%`) |
-| `intents.members` / `intents.presences` / `intents.message-content` | Privileged gateway intents (default all `true`). Must match the Developer Portal toggles or the bot fails with error 4014 |
+| `intents.members` / `intents.presences` / `intents.message-content` | Privileged gateway intents (`presences` is off by default). Must match the Developer Portal toggles or the bot fails with error 4014 |
 | `channels.*` | Named channel map: welcome, rules (linked in the welcome message), logs, chat, console, events, tickets, moderation |
 
 ## database
@@ -119,15 +124,13 @@ Player-facing text lives in `lang/messages_<locale>.yml`; see [MESSAGES.md](MESS
 | Key | Description |
 |-----|-------------|
 | `vault-reward.enabled` / `amount` | Vault economy reward on successful verification |
-| `luckperms-role-sync.enabled` / `mappings` | Mirror LuckPerms groups onto Discord role names |
+| `luckperms-role-sync.enabled` / `mappings` | Keep LuckPerms groups and Discord roles (ID or name) the same |
+| `luckperms-role-sync.direction` | `minecraft-to-discord`, `discord-to-minecraft` or `both`. With the last two, everyone who can give a mapped role in Discord can give the Minecraft rank |
 
 ## advanced
 
 | Key | Default | Description |
 |-----|---------|-------------|
-| `thread-pool-size` | 4 | Present in the shipped config; not read by this build |
-| `cache.user-ttl` / `cache.max-size` | 60 / 1000 | Present in the shipped config; not read by this build |
-| `rate-limit.commands-per-minute` | 10 | Present in the shipped config; not read by this build |
 | `metrics.enabled` / `metrics.bstats-id` | true / 0 | bStats submission; 0 disables it |
 
 ## discord-console
@@ -136,4 +139,3 @@ Player-facing text lives in `lang/messages_<locale>.yml`; see [MESSAGES.md](MESS
 |-----|-------------|
 | `enabled` | Stream server console output to Discord |
 | `channel-id` | Target channel for console output |
-| `allowed-roles` | Discord role names allowed to read/use the console |

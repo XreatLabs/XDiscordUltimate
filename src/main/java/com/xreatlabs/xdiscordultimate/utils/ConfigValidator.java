@@ -28,7 +28,7 @@ public final class ConfigValidator {
         String token = config.getString("discord.bot-token", "");
         if (token == null || token.isEmpty() || token.equalsIgnoreCase("YOUR_BOT_TOKEN")
             || token.equalsIgnoreCase("YOUR_BOT_TOKEN_HERE")) {
-            warnings.add("discord.bot-token is not set - Discord features will stay offline");
+            warnings.add("discord.bot-token is not set. Run /xdiscord setup to connect the bot");
         }
 
         if (isEnabled(config, "tickets")) {

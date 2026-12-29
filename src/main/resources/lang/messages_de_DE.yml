@@ -52,9 +52,8 @@ info:
   plugin-feature-1: '&7• Discord-Minecraft Integration'
   plugin-feature-2: '&7• Spieler-Verifikationssystem'
   plugin-feature-3: '&7• Report- und Ticket-System'
-  plugin-feature-4: '&7• Sprach-/TTS-Funktionen'
   plugin-feature-5: '&7• Admin-Konsole-Zugriff'
-  plugin-help-reminder: '&7Verwende &b/help &7um das Hilfe-GUI wieder zu öffnen!'
+  plugin-help-reminder: '&7Verwende &b/discordhelp &7um das Hilfe-GUI wieder zu öffnen!'
 verification:
   code-generated: <gradient:#55FFFF:#5555FF>Verifikationscode</gradient> &8» &e&l%code%
   code-expired: <gradient:#FF5555:#AA0000>Code Abgelaufen!</gradient> &7Generiere einen neuen.
@@ -125,7 +124,7 @@ help:
   support: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/support <msg> &8- &7Ticket erstellen'
   stats: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/stats [player] &8- &7Statistiken anzeigen'
   report: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/report <player> <reason> &8- &7Spieler melden'
-  help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/help &8- &7Dieses Menü anzeigen'
+  help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/discordhelp &8- &7Dieses Menü anzeigen'
 commands:
   verify: Verknüpfe dein Discord-Konto mit Minecraft
   support: Erstelle ein Support-Ticket für Mitarbeiterhilfe

@@ -106,7 +106,7 @@ help:
   stats: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/stats [player] &8- &7Visa statistik'
   report: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/report <player> <reason> &8- &7Rapportera spelare'
   must-verify: <gradient:#FFAA00:#FF5555>Verifikation Krävs!</gradient> &7Du måste verifiera ditt Discord-konto för att rapportera spelare. Använd &e/verify &7i Discord.
-  help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/help &8- &7Visa denna meny'
+  help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/discordhelp &8- &7Visa denna meny'
 commands:
   verify: Länka ditt Discord-konto med Minecraft
   support: Skapa en supportticket för personalhjälp

@@ -272,9 +272,9 @@ public class EmbedUtils {
         embed.setColor(SUCCESS);
         
         // Server info
-        embed.addField("Players", plugin.getServer().getOnlinePlayers().size() + "/" + 
+        embed.addField("Players", Vanish.visiblePlayers().size() + "/" + 
                        plugin.getServer().getMaxPlayers(), true);
-        embed.addField("TPS", String.format("%.2f", getTPS()), true);
+        embed.addField("TPS", ServerPerformance.formatTps(ServerPerformance.tps(), 2), true);
         embed.addField("Memory", getMemoryUsage(), true);
         
         // World info
@@ -510,20 +510,6 @@ public class EmbedUtils {
                 player.getLocation().getBlockX(),
                 player.getLocation().getBlockY(),
                 player.getLocation().getBlockZ());
-    }
-    
-    /**
-     * Get server TPS
-     */
-    private double getTPS() {
-        try {
-            // Use reflection to get TPS from server
-            Object server = plugin.getServer().getClass().getMethod("getServer").invoke(plugin.getServer());
-            double[] tps = (double[]) server.getClass().getField("recentTps").get(server);
-            return tps[0]; // 1 minute average
-        } catch (Exception e) {
-            return 20.0; // Default TPS
-        }
     }
     
     /**

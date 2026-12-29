@@ -1,6 +1,5 @@
 package com.xreatlabs.xdiscordultimate.events;
 
-import org.bukkit.entity.Player;
 
 import java.util.UUID;
 

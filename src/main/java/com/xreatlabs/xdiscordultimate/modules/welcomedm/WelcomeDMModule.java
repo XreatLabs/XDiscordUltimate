@@ -1,5 +1,6 @@
 package com.xreatlabs.xdiscordultimate.modules.welcomedm;
 
+import com.xreatlabs.xdiscordultimate.utils.Vanish;
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
 import com.xreatlabs.xdiscordultimate.events.PlayerVerifiedEvent;
 import com.xreatlabs.xdiscordultimate.events.XDiscordEventBus;
@@ -366,7 +367,7 @@ public class WelcomeDMModule extends Module implements Listener {
             .replace("%server_name%", serverName)
             .replace("%server_ip%", plugin.getServer().getIp().isEmpty() ? "localhost" : plugin.getServer().getIp())
             .replace("%server_port%", String.valueOf(plugin.getServer().getPort()))
-            .replace("%online_players%", String.valueOf(plugin.getServer().getOnlinePlayers().size()))
+            .replace("%online_players%", String.valueOf(Vanish.visiblePlayers().size()))
             .replace("%max_players%", String.valueOf(plugin.getServer().getMaxPlayers()));
 
         if (plugin.isPlaceholderAPIEnabled()) {

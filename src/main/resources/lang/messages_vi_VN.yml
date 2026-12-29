@@ -106,7 +106,7 @@ help:
   stats: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/stats [player] &8- &7Xem thống kê'
   report: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/report <player> <reason> &8- &7Báo cáo người chơi'
   must-verify: <gradient:#FFAA00:#FF5555>Cần Xác Thực!</gradient> &7Bạn cần xác minh tài khoản Discord để báo cáo người chơi. Sử dụng &e/verify &7trong Discord.
-  help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/help &8- &7Hiển thị menu này'
+  help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/discordhelp &8- &7Hiển thị menu này'
 commands:
   verify: Liên kết tài khoản Discord của bạn với Minecraft
   support: Tạo vé hỗ trợ để được nhân viên giúp đỡ

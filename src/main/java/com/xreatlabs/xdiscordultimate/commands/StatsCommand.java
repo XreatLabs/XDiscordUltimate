@@ -1,9 +1,9 @@
 package com.xreatlabs.xdiscordultimate.commands;
 
+import com.xreatlabs.xdiscordultimate.utils.Vanish;
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
 import com.xreatlabs.xdiscordultimate.modules.stats.PlayerStatsModule;
 import com.xreatlabs.xdiscordultimate.utils.ColorUtils;
-import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -87,7 +87,7 @@ public class StatsCommand implements CommandExecutor, TabCompleter {
             if ("compare".startsWith(args[0].toLowerCase(Locale.ROOT))) {
                 options.add("compare");
             }
-            for (Player online : Bukkit.getOnlinePlayers()) {
+            for (Player online : Vanish.visiblePlayers()) {
                 if (online.getName().toLowerCase(Locale.ROOT).startsWith(args[0].toLowerCase(Locale.ROOT))) {
                     options.add(online.getName());
                 }
@@ -95,7 +95,7 @@ public class StatsCommand implements CommandExecutor, TabCompleter {
             return options;
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("compare")) {
-            for (Player online : Bukkit.getOnlinePlayers()) {
+            for (Player online : Vanish.visiblePlayers()) {
                 if (online.getName().toLowerCase(Locale.ROOT).startsWith(args[1].toLowerCase(Locale.ROOT))) {
                     options.add(online.getName());
                 }
@@ -103,7 +103,7 @@ public class StatsCommand implements CommandExecutor, TabCompleter {
             return options;
         }
         if (args.length == 3 && args[0].equalsIgnoreCase("compare")) {
-            for (Player online : Bukkit.getOnlinePlayers()) {
+            for (Player online : Vanish.visiblePlayers()) {
                 if (online.getName().toLowerCase(Locale.ROOT).startsWith(args[2].toLowerCase(Locale.ROOT))) {
                     options.add(online.getName());
                 }

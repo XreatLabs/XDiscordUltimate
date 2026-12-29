@@ -16,6 +16,10 @@ Keys under `features.verification`:
 | --- | --- | --- |
 | `enabled` | `true` | Enables the module. |
 | `one-time-only` | `false` | Refuse a new link when the Discord account is already linked. |
+| `require-link-to-join` | `false` | Only linked players can join. Others are shown a code on the kick screen. |
+| `required-role` | `""` | Discord role (ID or name) needed to join. |
+| `bypass-players` | `[]` | Player names that skip both checks. |
+| `allow-when-discord-offline` | `false` | Let everyone in while the bot is not connected. |
 | `kick-after-minutes` | `0` | Kick unverified players after N minutes. `0` disables the kick. |
 | `whitelist-mode` | `false` | Treat the server as verify-first; unverified players are placed on the kick timer. |
 | `verified-role` | `"Verified"` | Role ID (preferred) or name granted on success. |
@@ -31,11 +35,12 @@ Keys under `features.verification`:
 ## Commands
 
 In-game:
-- `/verify <code>` - link the player. Aliases: `/link`, `/discord`. Permission: `xdiscord.verify` (default true).
+- `/verify <code>` - link the player. Alias: `/link`. Permission: `xdiscord.verify` (default true).
 - `/unlink` - remove the link. Permission: `xdiscord.unlink` (default true).
 
 Discord:
 - `/verify` slash command and `!verify` text command.
+- `/link <code>` or `!link <code>` - enter the code shown on the kick screen when `require-link-to-join` is on.
 
 ## Permissions
 

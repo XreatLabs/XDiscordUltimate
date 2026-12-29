@@ -15,8 +15,9 @@ public class DatabaseManager {
 
     private final XDiscordUltimate plugin;
     private HikariDataSource dataSource;
+    private final LinkCache links = new LinkCache();
     private final Dialect dialect;
-    private static final int CURRENT_SCHEMA_VERSION = 2;
+    private static final int CURRENT_SCHEMA_VERSION = 3;
 
     private static final Set<String> COUNTER_COLUMNS = Set.of("joins", "messages_sent", "deaths", "playtime_minutes");
 
@@ -90,6 +91,7 @@ public class DatabaseManager {
             createTables(conn);
             runMigrations(conn);
         }
+        refreshLinks();
 
         plugin.getLogger().info("Database initialized successfully using " + dialect.displayName);
     }
@@ -199,6 +201,12 @@ public class DatabaseManager {
 
         if (currentVersion < 2) {
             migrateToVersion2(conn);
+        }
+        if (currentVersion < 3) {
+            // 1.4.0: ticket staff stats
+            addColumnIfMissing(conn, "tickets", "handled_by", "VARCHAR(20)");
+            addColumnIfMissing(conn, "tickets", "first_response_seconds", "INTEGER");
+            addColumnIfMissing(conn, "tickets", "rating", "INTEGER");
         }
         setSchemaVersion(conn, CURRENT_SCHEMA_VERSION);
         plugin.getLogger().info("Database schema updated to version " + CURRENT_SCHEMA_VERSION);
@@ -392,6 +400,43 @@ public class DatabaseManager {
         });
     }
     
+    /** Linked accounts held in memory. Use this on the server thread. */
+    public LinkCache links() {
+        return links;
+    }
+
+    /**
+     * Load all links again. Another server may use the same database, so this also runs regularly.
+     */
+    public void refreshLinks() throws SQLException {
+        long version = links.version();
+        Map<UUID, String> loaded = new HashMap<>();
+        try (Connection conn = getConnection();
+             PreparedStatement stmt = conn.prepareStatement("SELECT minecraft_uuid, discord_id FROM verified_users");
+             ResultSet rs = stmt.executeQuery()) {
+            while (rs.next()) {
+                loaded.put(UUID.fromString(rs.getString("minecraft_uuid")), rs.getString("discord_id"));
+            }
+        }
+        links.replace(loaded, version);
+    }
+
+    /** Read one player's link from the database and remember it. Not for the server thread. */
+    public String refreshLink(UUID minecraftUuid) throws SQLException {
+        long version = links.version();
+        String discordId = null;
+        try (Connection conn = getConnection();
+             PreparedStatement stmt = conn.prepareStatement(
+                 "SELECT discord_id FROM verified_users WHERE minecraft_uuid = ?")) {
+            stmt.setString(1, minecraftUuid.toString());
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (rs.next()) discordId = rs.getString("discord_id");
+            }
+        }
+        links.refresh(minecraftUuid, discordId, version);
+        return links.discordId(minecraftUuid);
+    }
+
     public CompletableFuture<Boolean> linkAccount(UUID minecraftUuid, String discordId,
                                                   String minecraftName, String discordName) {
         return executeAsync(() -> {
@@ -415,6 +460,7 @@ public class DatabaseManager {
                     boolean linked = insert.executeUpdate() > 0;
 
                     conn.commit();
+                    links.link(minecraftUuid, discordId);
                     return linked;
                 } catch (SQLException e) {
                     conn.rollback();
@@ -867,19 +913,136 @@ public class DatabaseManager {
      * Close a ticket
      */
     public CompletableFuture<Boolean> closeTicket(int ticketId) {
+        return closeTicket(ticketId, null, -1);
+    }
+
+    /**
+     * Close a ticket and remember who handled it.
+     *
+     * @param handledBy Discord ID of the staff member, or null
+     * @param firstResponseSeconds time until the first answer, or -1 when nobody answered
+     */
+    public CompletableFuture<Boolean> closeTicket(int ticketId, String handledBy, int firstResponseSeconds) {
         return executeAsync(() -> {
-            String sql = "UPDATE tickets SET status = 'CLOSED', closed_at = CURRENT_TIMESTAMP WHERE id = ?";
+            String sql = "UPDATE tickets SET status = 'CLOSED', closed_at = CURRENT_TIMESTAMP, " +
+                "handled_by = ?, first_response_seconds = ? WHERE id = ?";
             
             try (Connection conn = getConnection();
                  PreparedStatement stmt = conn.prepareStatement(sql)) {
                 
-                stmt.setInt(1, ticketId);
-                
+                stmt.setString(1, handledBy);
+                if (firstResponseSeconds < 0) stmt.setNull(2, Types.INTEGER);
+                else stmt.setInt(2, firstResponseSeconds);
+                stmt.setInt(3, ticketId);
+
                 return stmt.executeUpdate() > 0;
             }
         });
     }
-    
+
+    public CompletableFuture<Boolean> reopenTicket(int ticketId) {
+        return executeAsync(() -> {
+            try (Connection conn = getConnection();
+                 PreparedStatement stmt = conn.prepareStatement(
+                     "UPDATE tickets SET status = 'OPEN', closed_at = NULL WHERE id = ?")) {
+                stmt.setInt(1, ticketId);
+                return stmt.executeUpdate() > 0;
+            }
+        });
+    }
+
+    public CompletableFuture<Boolean> rateTicket(int ticketId, int stars) {
+        return executeAsync(() -> {
+            try (Connection conn = getConnection();
+                 PreparedStatement stmt = conn.prepareStatement("UPDATE tickets SET rating = ? WHERE id = ?")) {
+                stmt.setInt(1, stars);
+                stmt.setInt(2, ticketId);
+                return stmt.executeUpdate() > 0;
+            }
+        });
+    }
+
+    public static final class TicketStaffStats {
+        public final String discordId;
+        public final int tickets;
+        /** Average rating, 0 when nobody rated. */
+        public final double rating;
+        /** Average seconds until the first answer, -1 when unknown. */
+        public final double firstResponseSeconds;
+
+        TicketStaffStats(String discordId, int tickets, double rating, double firstResponseSeconds) {
+            this.discordId = discordId;
+            this.tickets = tickets;
+            this.rating = rating;
+            this.firstResponseSeconds = firstResponseSeconds;
+        }
+    }
+
+    /**
+     * Closed tickets per staff member, most first.
+     *
+     * @param days only count tickets closed in this many days, 0 for all
+     */
+    public CompletableFuture<List<TicketStaffStats>> getTicketStaffStats(int days) {
+        return executeAsync(() -> {
+            String sql = "SELECT handled_by, COUNT(*) AS amount, AVG(rating) AS stars, " +
+                "AVG(first_response_seconds) AS response FROM tickets WHERE status = 'CLOSED' AND handled_by IS NOT NULL" +
+                (days > 0 ? " AND closed_at > " + minutesAgo(days * 1440) : "") +
+                " GROUP BY handled_by ORDER BY amount DESC LIMIT 15";
+            List<TicketStaffStats> rows = new ArrayList<>();
+            try (Connection conn = getConnection();
+                 PreparedStatement stmt = conn.prepareStatement(sql);
+                 ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) {
+                    double stars = rs.getDouble("stars");
+                    double response = rs.getDouble("response");
+                    if (rs.wasNull()) response = -1;
+                    rows.add(new TicketStaffStats(rs.getString("handled_by"), rs.getInt("amount"), stars, response));
+                }
+            }
+            return rows;
+        });
+    }
+
+    /**
+     * Replace the stored messages of a ticket, which can close more than once.
+     */
+    public CompletableFuture<Void> saveTicketMessages(int ticketId, List<String> messages) {
+        return executeAsync(() -> {
+            try (Connection conn = getConnection()) {
+                conn.setAutoCommit(false);
+                try (PreparedStatement delete = conn.prepareStatement("DELETE FROM ticket_messages WHERE ticket_id = ?");
+                     PreparedStatement insert = conn.prepareStatement(
+                         "INSERT INTO ticket_messages (ticket_id, sender_type, message) VALUES (?, 'DISCORD', ?)")) {
+                    delete.setInt(1, ticketId);
+                    delete.executeUpdate();
+                    for (String message : messages) {
+                        insert.setInt(1, ticketId);
+                        insert.setString(2, message);
+                        insert.addBatch();
+                    }
+                    insert.executeBatch();
+                    conn.commit();
+                } catch (SQLException e) {
+                    conn.rollback();
+                    throw e;
+                } finally {
+                    conn.setAutoCommit(true);
+                }
+            }
+            return null;
+        });
+    }
+
+    /** SQL for a point in time in the past. */
+    private String minutesAgo(int minutes) {
+        switch (dialect) {
+            case MYSQL: return "NOW() - INTERVAL " + minutes + " MINUTE";
+            case POSTGRESQL: return "NOW() - INTERVAL '" + minutes + " minutes'";
+            default: return "datetime('now', '-" + minutes + " minutes')";
+        }
+    }
+
     /**
      * Add message to ticket
      */
@@ -927,20 +1090,8 @@ public class DatabaseManager {
      */
     public CompletableFuture<Boolean> hasRecentReport(UUID reporterUuid, int cooldownMinutes) {
         return executeAsync(() -> {
-            String since;
-            switch (dialect) {
-                case MYSQL:
-                    since = "NOW() - INTERVAL " + cooldownMinutes + " MINUTE";
-                    break;
-                case POSTGRESQL:
-                    since = "NOW() - INTERVAL '" + cooldownMinutes + " minutes'";
-                    break;
-                default:
-                    since = "datetime('now', '-" + cooldownMinutes + " minutes')";
-                    break;
-            }
             String sql = "SELECT 1 FROM moderation_logs WHERE moderator_uuid = ? AND action_type = 'REPORT' " +
-                "AND timestamp > " + since;
+                "AND timestamp > " + minutesAgo(cooldownMinutes);
             
             try (Connection conn = getConnection();
                  PreparedStatement stmt = conn.prepareStatement(sql)) {
@@ -964,7 +1115,9 @@ public class DatabaseManager {
             try (Connection conn = getConnection();
                  PreparedStatement stmt = conn.prepareStatement(sql)) {
                 stmt.setString(1, minecraftUuid.toString());
-                return stmt.executeUpdate() > 0;
+                boolean removed = stmt.executeUpdate() > 0;
+                links.unlink(minecraftUuid);
+                return removed;
             }
         });
     }

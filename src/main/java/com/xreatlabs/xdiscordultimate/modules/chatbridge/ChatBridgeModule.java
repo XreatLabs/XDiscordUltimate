@@ -67,8 +67,26 @@ public class ChatBridgeModule extends Module implements Listener {
     private String discordUsernameFormat;
     
     // Typing indicator tracking
-    private final Map<String, Long> typingUsers = new ConcurrentHashMap<>();
-    private static final long TYPING_TIMEOUT = 10000; // 10 seconds
+    private static final long TYPING_TICKS = 160;
+    private final Map<String, Typing> typingUsers = new ConcurrentHashMap<>();
+
+    private static final class Typing {
+        final String name;
+        final long since;
+
+        Typing(String name, long since) {
+            this.name = name;
+            this.since = since;
+        }
+    }
+
+    // Replying from Minecraft
+    private static final int REMEMBERED_MESSAGES = 200;
+    private boolean allowReplies;
+    private boolean hoverDetails;
+    private int lastReplyNumber;
+    private final Map<Integer, String> replyTargets = new java.util.LinkedHashMap<>(); // number -> message ID
+    private final Map<java.util.UUID, String> replying = new ConcurrentHashMap<>();
     
     // Webhook URL pattern for validation
     private static final Pattern WEBHOOK_PATTERN = Pattern.compile("https://discord(?:app)?\\.com/api/webhooks/\\d+/[\\w-]+");
@@ -76,7 +94,6 @@ public class ChatBridgeModule extends Module implements Listener {
     private static final Pattern CHANNEL_MENTION_PATTERN = Pattern.compile("<#(\\d+)>");
     private static final Pattern ROLE_MENTION_PATTERN = Pattern.compile("<@&(\\d+)>");
     private static final Pattern EMOJI_PATTERN = Pattern.compile("<a?:(\\w+):(\\d+)>");
-    private static final Pattern URL_PATTERN = Pattern.compile("(https?://\\S+)");
     
     public ChatBridgeModule(XDiscordUltimate plugin) {
         super(plugin);
@@ -238,6 +255,8 @@ public class ChatBridgeModule extends Module implements Listener {
             convertEmojis = config.getBoolean("convert-emojis", true);
             showTypingIndicator = config.getBoolean("show-typing-indicator", true);
             stripDiscordFormatting = config.getBoolean("strip-discord-formatting", false);
+            allowReplies = enableMinecraftToDiscord && config.getBoolean("allow-replies", true);
+            hoverDetails = config.getBoolean("hover-details", true);
             
             // Custom format options
             showPlayerPrefix = config.getBoolean("show-player-prefix", true);
@@ -261,6 +280,8 @@ public class ChatBridgeModule extends Module implements Listener {
             convertEmojis = true;
             showTypingIndicator = true;
             stripDiscordFormatting = false;
+            allowReplies = true;
+            hoverDetails = true;
             showPlayerPrefix = true;
             showPlayerSuffix = false;
             discordUsernameFormat = "%prefix%%player%%suffix%";
@@ -298,6 +319,12 @@ public class ChatBridgeModule extends Module implements Listener {
 
         Player player = event.getPlayer();
         String message = event.getMessage();
+
+        String replyTarget = replying.remove(player.getUniqueId());
+        if (replyTarget != null) {
+            sendReply(player, message, replyTarget);
+            return;
+        }
 
         debug("Sending message to Discord: " + message);
 
@@ -427,72 +454,21 @@ public class ChatBridgeModule extends Module implements Listener {
         
         @Override
         public void onUserTyping(UserTypingEvent event) {
-            // Only process if typing indicator is enabled
-            if (!showTypingIndicator) return;
-            
-            // Check if it's from the correct channel
-            String channelId = event.getChannel().getId();
-            if (!chatChannelName.isEmpty() && chatChannelName.matches("\\d+")) {
-                if (!channelId.equals(chatChannelName)) {
-                    return;
-                }
+            if (!showTypingIndicator || event.getUser().isBot() || !isChatChannel(event.getChannel())) return;
+            Member member = event.getMember();
+            typingUsers.put(event.getUser().getId(), new Typing(
+                member != null ? member.getEffectiveName() : event.getUser().getName(), System.currentTimeMillis()));
+            // The action bar fades after two seconds, so keep showing it for a while
+            for (long delay = 0; delay < TYPING_TICKS; delay += 40) {
+                SchedulerCompat.runTaskLater(plugin, ChatBridgeModule.this::showTyping, delay);
             }
-            
-            // Ignore bots
-            if (event.getUser().isBot()) return;
-            
-            String userName = event.getUser().getName();
-            
-            // Check if this user was already typing
-            Long lastTyping = typingUsers.get(userName);
-            long now = System.currentTimeMillis();
-            
-            // Only announce if user wasn't recently typing
-            if (lastTyping == null || now - lastTyping > TYPING_TIMEOUT) {
-                // Broadcast typing indicator to Minecraft
-                String typingMessage = ColorUtils.parse("&7[&9Discord&7] &e" + userName + " &7is typing...");
-                
-                SchedulerCompat.runTask(plugin, () -> {
-                    for (Player player : Bukkit.getOnlinePlayers()) {
-                        player.sendMessage(typingMessage);
-                    }
-                });
-                
-                debug("Typing indicator: " + userName);
-            }
-            
-            // Update last typing time
-            typingUsers.put(userName, now);
-            
-            // Schedule cleanup
-            SchedulerCompat.runTaskLaterAsync(plugin, () -> {
-                Long storedTime = typingUsers.get(userName);
-                if (storedTime != null && System.currentTimeMillis() - storedTime >= TYPING_TIMEOUT) {
-                    typingUsers.remove(userName);
-                }
-            }, 200L); // 10 seconds = 200 ticks
         }
         
         @Override
         public void onMessageReceived(MessageReceivedEvent event) {
-            // Remove from typing list when they send a message
-            typingUsers.remove(event.getAuthor().getName());
-            // Check if it's from the correct channel (by ID first, then by name)
-            String channelId = event.getChannel().getId();
-            String channelName = event.getChannel().getName();
-            
-            // If we have a channel ID configured, use that
-            if (!chatChannelName.isEmpty() && chatChannelName.matches("\\d+")) {
-                if (!channelId.equals(chatChannelName)) {
-                    return;
-                }
-            } else {
-                // Fallback to name comparison
-                if (!channelName.equalsIgnoreCase(chatChannelName)) {
-                    return;
-                }
-            }
-            
+            if (!isChatChannel(event.getChannel())) return;
+            typingUsers.remove(event.getAuthor().getId());
+
             // Ignore bot messages if configured
             if (filterBotMessages && event.getAuthor().isBot()) {
                 return;
@@ -523,12 +499,12 @@ public class ChatBridgeModule extends Module implements Listener {
                 if (repliedContent.length() > 30) {
                     repliedContent = repliedContent.substring(0, 30) + "...";
                 }
-                fullMessage.append("&8[Reply to ").append(repliedUser).append(": ")
-                    .append(repliedContent).append("] &r");
+                fullMessage.append("&8[Reply to ").append(DiscordChatLine.escape(repliedUser)).append(": ")
+                    .append(DiscordChatLine.escape(repliedContent)).append("] &r");
             }
             
             // Add main message content
-            fullMessage.append(message);
+            fullMessage.append(DiscordChatLine.escape(message));
             
             // Handle attachments
             if (relayAttachments && !discordMessage.getAttachments().isEmpty()) {
@@ -537,14 +513,14 @@ public class ChatBridgeModule extends Module implements Listener {
                         fullMessage.append(" ");
                     }
                     if (attachment.isImage()) {
-                        fullMessage.append("&b[Image: ").append(attachment.getFileName()).append("]&r");
+                        fullMessage.append("&b[Image: ").append(DiscordChatLine.escape(attachment.getFileName())).append("]&r");
                     } else if (attachment.isVideo()) {
-                        fullMessage.append("&b[Video: ").append(attachment.getFileName()).append("]&r");
+                        fullMessage.append("&b[Video: ").append(DiscordChatLine.escape(attachment.getFileName())).append("]&r");
                     } else {
-                        fullMessage.append("&b[File: ").append(attachment.getFileName()).append("]&r");
+                        fullMessage.append("&b[File: ").append(DiscordChatLine.escape(attachment.getFileName())).append("]&r");
                     }
                     if (showAttachmentLinks) {
-                        fullMessage.append(" &7").append(attachment.getUrl()).append("&r");
+                        fullMessage.append(" &7").append(DiscordChatLine.escape(attachment.getUrl())).append("&r");
                     }
                 }
             }
@@ -555,7 +531,7 @@ public class ChatBridgeModule extends Module implements Listener {
                     if (fullMessage.length() > 0) {
                         fullMessage.append(" ");
                     }
-                    fullMessage.append("&d[Sticker: ").append(sticker.getName()).append("]&r");
+                    fullMessage.append("&d[Sticker: ").append(DiscordChatLine.escape(sticker.getName())).append("]&r");
                 }
             }
             
@@ -566,11 +542,11 @@ public class ChatBridgeModule extends Module implements Listener {
             }
             
             // Format and send to Minecraft
-            sendToMinecraft(author, finalMessage, event.getMember());
+            sendToMinecraft(author, finalMessage, event.getMember(), discordMessage.getId());
         }
     }
     
-    private void sendToMinecraft(User author, String message, Member member) {
+    private void sendToMinecraft(User author, String message, Member member, String messageId) {
         // Get display name (nickname if available, otherwise username)
         String displayName = member != null && member.getNickname() != null ? 
             member.getNickname() : author.getName();
@@ -582,44 +558,18 @@ public class ChatBridgeModule extends Module implements Listener {
             roleColor = getClosestMinecraftColor(color);
         }
         
-        // Process message content
-        String processedMessage = message;
-        
-        // Convert Discord mentions to readable names
-        if (showMentions && member != null && member.getGuild() != null) {
-            processedMessage = convertMentions(processedMessage, member.getGuild());
-        }
-        
-        // Convert custom emojis to text
-        if (convertEmojis) {
-            processedMessage = convertEmojisToText(processedMessage);
-        }
-        
-        // Strip Discord formatting if enabled
-        if (stripDiscordFormatting) {
-            processedMessage = stripDiscordMarkdown(processedMessage);
-        } else {
-            // Convert Discord formatting to Minecraft
-            processedMessage = convertDiscordFormatting(processedMessage);
-        }
-        
-        // Make URLs clickable (just highlight them)
-        processedMessage = highlightUrls(processedMessage);
-        
-        // Format the message with role color
-        String formattedMessage = discordFormat
-            .replace("%user%", roleColor + displayName + "&r")
-            .replace("%message%", processedMessage);
-        
-        // Apply color codes (supports gradients, hex colors, etc.)
-        formattedMessage = ColorUtils.parse(formattedMessage);
-        
+        int number = allowReplies ? remember(messageId) : 0;
+        net.md_5.bungee.api.chat.BaseComponent[] line = DiscordChatLine.build(discordFormat, roleColor + DiscordChatLine.escape(displayName), message,
+            text -> style(text, member),
+            hoverDetails ? DiscordChatLine.hover(describe(author, member)) : null,
+            allowReplies ? new net.md_5.bungee.api.chat.ClickEvent(
+                net.md_5.bungee.api.chat.ClickEvent.Action.SUGGEST_COMMAND, "/dreply #" + number + " ") : null);
+
         // Check for Minecraft player mentions and notify them
-        final String finalMessage = formattedMessage;
         SchedulerCompat.runTask(plugin, () -> {
             // Broadcast to all players
             for (Player player : Bukkit.getOnlinePlayers()) {
-                player.sendMessage(finalMessage);
+                player.spigot().sendMessage(line);
                 
                 // Check if this player was mentioned
                 if (playMentionSound && wasPlayerMentioned(player, message)) {
@@ -632,6 +582,92 @@ public class ChatBridgeModule extends Module implements Listener {
         debug("Relayed Discord message to Minecraft: " + displayName);
     }
     
+    private String style(String text, Member member) {
+        if (showMentions && member != null) text = convertMentions(text, member.getGuild());
+        if (convertEmojis) text = convertEmojisToText(text);
+        return stripDiscordFormatting ? stripDiscordMarkdown(text) : convertDiscordFormatting(text);
+    }
+
+    /** What players see when they point at a Discord name. */
+    private String describe(User author, Member member) {
+        StringBuilder text = new StringBuilder("&b@" + ColorUtils.stripCodes(author.getName()));
+        if (member != null && !member.getRoles().isEmpty()) {
+            text.append("\n&7Roles: &f").append(ColorUtils.stripCodes(member.getRoles().stream().limit(5)
+                .map(net.dv8tion.jda.api.entities.Role::getName).collect(java.util.stream.Collectors.joining(", "))));
+        }
+        java.util.UUID linked = plugin.getAdminUtils().getMinecraftUUID(author.getId());
+        String minecraftName = linked == null ? null : Bukkit.getOfflinePlayer(linked).getName();
+        if (minecraftName != null) text.append("\n&7Minecraft: &f").append(minecraftName);
+        if (allowReplies) text.append("\n&eClick to reply");
+        return text.toString();
+    }
+
+    private void showTyping() {
+        if (!isEnabled()) return;
+        long oldest = System.currentTimeMillis() - TYPING_TICKS * 50;
+        typingUsers.values().removeIf(typing -> typing.since < oldest);
+        if (typingUsers.isEmpty()) return;
+        List<String> names = typingUsers.values().stream().map(typing -> ColorUtils.stripCodes(typing.name))
+            .sorted().collect(java.util.stream.Collectors.toList());
+        String text = names.size() > 3 ? names.size() + " people are typing in Discord..."
+            : String.join(", ", names) + (names.size() == 1 ? " is" : " are") + " typing in Discord...";
+        net.md_5.bungee.api.chat.BaseComponent[] bar = net.md_5.bungee.api.chat.TextComponent.fromLegacyText(ColorUtils.parse("&7" + text));
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            player.spigot().sendMessage(net.md_5.bungee.api.ChatMessageType.ACTION_BAR, bar);
+        }
+    }
+
+    // ---- Replying to Discord messages from Minecraft ----
+
+    public boolean allowsReplies() {
+        return allowReplies;
+    }
+
+    private int remember(String messageId) {
+        synchronized (replyTargets) {
+            replyTargets.put(++lastReplyNumber, messageId);
+            if (replyTargets.size() > REMEMBERED_MESSAGES) {
+                replyTargets.remove(replyTargets.keySet().iterator().next());
+            }
+            return lastReplyNumber;
+        }
+    }
+
+    /**
+     * Send a chat message that answers a Discord message. It goes through the normal chat, so mutes
+     * and filters apply to it.
+     *
+     * @param number the number of the message, or -1 for the newest one
+     * @return false when the message is not known anymore
+     */
+    public boolean replyFromGame(Player player, int number, String message) {
+        String target;
+        synchronized (replyTargets) {
+            target = replyTargets.get(number < 0 ? lastReplyNumber : number);
+        }
+        if (target == null) return false;
+        replying.put(player.getUniqueId(), target);
+        try {
+            player.chat(message);
+        } finally {
+            replying.remove(player.getUniqueId());
+        }
+        return true;
+    }
+
+    private void sendReply(Player player, String message, String target) {
+        TextChannel channel = getChatChannel();
+        if (channel == null) return;
+        String text = minecraftFormat.replace("%player%", getFormattedPlayerName(player)).replace("%message%", message);
+        // Only the author of the answered message is notified, not everyone the text mentions
+        channel.sendMessage(text.length() > 2000 ? text.substring(0, 2000) : text)
+            .setMessageReference(target)
+            .failOnInvalidReply(false)
+            .setAllowedMentions(java.util.Collections.emptySet())
+            .mentionRepliedUser(true)
+            .queue(null, error -> warning("Could not send a reply to Discord: " + error.getMessage()));
+    }
+
     private String convertMentions(String message, net.dv8tion.jda.api.entities.Guild guild) {
         String result = message;
         
@@ -703,10 +739,6 @@ public class ChatBridgeModule extends Module implements Listener {
         String result = message;
         result = result.replaceAll("\\*{1,3}|_{1,2}|~~|`{1,3}|\\|\\|", "");
         return result;
-    }
-    
-    private String highlightUrls(String message) {
-        return URL_PATTERN.matcher(message).replaceAll("&9&n$1&r");
     }
     
     private boolean wasPlayerMentioned(Player player, String message) {
@@ -826,6 +858,10 @@ public class ChatBridgeModule extends Module implements Listener {
         sendSystemMessageFallbackWithPlayer(message, color, channelId, player);
     }
     
+    public boolean isChatChannel(net.dv8tion.jda.api.entities.channel.Channel channel) {
+        return com.xreatlabs.xdiscordultimate.discord.DiscordManager.isChannel(channel, chatChannelName);
+    }
+
     private boolean isChatChannel(String channelId) {
         if (channelId == null || channelId.isEmpty() || channelId.equals(chatChannelName)) return true;
         TextChannel chat = getChatChannel();

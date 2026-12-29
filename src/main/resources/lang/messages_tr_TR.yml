@@ -106,7 +106,7 @@ help:
   stats: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/stats [player] &8- &7İstatistikleri gör'
   report: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/report <player> <reason> &8- &7Oyuncu bildir'
   must-verify: <gradient:#FFAA00:#FF5555>Doğrulama Gerekli!</gradient> &7Oyuncuları bildirmek için Discord hesabınızı doğrulamanız gerekir. Discord'da &e/verify &7kullanın.
-  help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/help &8- &7Bu menüyü göster'
+  help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/discordhelp &8- &7Bu menüyü göster'
 commands:
   verify: Discord hesabınızı Minecraft ile bağlayın
   support: Personel yardımı için destek ticketi oluşturun

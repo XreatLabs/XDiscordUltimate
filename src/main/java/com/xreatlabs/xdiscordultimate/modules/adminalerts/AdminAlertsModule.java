@@ -1,5 +1,6 @@
 package com.xreatlabs.xdiscordultimate.modules.adminalerts;
 
+import com.xreatlabs.xdiscordultimate.utils.ServerPerformance;
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
 import com.xreatlabs.xdiscordultimate.modules.Module;
 import com.xreatlabs.xdiscordultimate.utils.EmbedUtils;
@@ -246,10 +247,10 @@ public class AdminAlertsModule extends Module implements Listener {
             @Override
             public void run() {
                 // Check TPS
-                double tps = getTPS();
-                if (tps < tpsThreshold) {
+                double tps = ServerPerformance.tps();
+                if (tps >= 0 && tps < tpsThreshold) {
                     sendAlert("Low TPS Warning", 
-                        "Server TPS has dropped to **" + String.format("%.2f", tps) + "**\n" +
+                        "Server TPS has dropped to **" + ServerPerformance.formatTps(tps, 2) + "**\n" +
                         "Players online: " + Bukkit.getOnlinePlayers().size(), 
                         alertColor);
                 }
@@ -340,19 +341,4 @@ public class AdminAlertsModule extends Module implements Listener {
         );
     }
     
-    private double getTPS() {
-        try {
-            // Use reflection to get TPS from Minecraft server
-            Object minecraftServer = Bukkit.getServer().getClass()
-                .getMethod("getServer").invoke(Bukkit.getServer());
-            
-            double[] recentTps = (double[]) minecraftServer.getClass()
-                .getField("recentTps").get(minecraftServer);
-            
-            return recentTps[0]; // 1 minute average
-        } catch (Exception e) {
-            // Fallback method - estimate based on tick timing
-            return 20.0; // Assume normal TPS if we can't get actual value
-        }
-    }
 }

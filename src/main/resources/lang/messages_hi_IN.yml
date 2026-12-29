@@ -106,7 +106,7 @@ help:
   stats: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/stats [player] &8- &7आँकड़े देखें'
   report: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/report <player> <reason> &8- &7खिलाड़ी रिपोर्ट करें'
   must-verify: <gradient:#FFAA00:#FF5555>सत्यापन आवश्यक!</gradient> &7खिलाड़ियों की रिपोर्ट करने के लिए आपको अपने Discord खाते को सत्यापित करना होगा। Discord में &e/verify &7 का उपयोग करें।
-  help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/help &8- &7यह मेनू दिखाएं'
+  help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/discordhelp &8- &7यह मेनू दिखाएं'
 commands:
   verify: अपने Discord खाते को Minecraft से लिंक करें
   support: कर्मचारी सहायता के लिए सहायता टिकट बनाएं

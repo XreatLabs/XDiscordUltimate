@@ -2,7 +2,7 @@
 
 The most comprehensive Discord integration plugin for Minecraft servers. Features modern slash commands, chat bridge, verification system, tickets, moderation, and much more.
 
-![Version](https://img.shields.io/badge/version-1.3.1-blue)
+![Version](https://img.shields.io/badge/version-1.4.0-blue)
 ![Minecraft](https://img.shields.io/badge/minecraft-1.16.5+-green)
 ![Java](https://img.shields.io/badge/java-17+-orange)
 ![Discord](https://img.shields.io/badge/discord-JDA_5.0-7289da)
@@ -17,6 +17,19 @@ The most comprehensive Discord integration plugin for Minecraft servers. Feature
 - [SpigotMC](https://www.spigotmc.org/resources/xdiscordultimate.127923/)
 - [Modrinth](https://modrinth.com/plugin/xdiscordultimate)
 - [GitHub Releases](https://github.com/XreatLabs/XDiscordUltimate/releases)
+
+## What's New in 1.4.0
+
+- **Easier setup** - `/xdiscord setup` checks the token and lists your servers and channels. `/setup` in Discord turns features on and picks channels and roles. No restart needed.
+- **Settings are updated for you** - new options are added to your existing config.yml, with your values and comments kept.
+- **Require linking to join** - unlinked players see a code on the kick screen and enter it in Discord with `/link`. A Discord role can be required too.
+- **Role sync in both directions** - all LuckPerms groups instead of only the primary one, and optionally from Discord to Minecraft.
+- **Tickets** - read and answer tickets from Minecraft, reopen, unclaim, confirm before closing, and see staff stats. Transcripts are complete after a restart.
+- **Chat** - clickable links, details when pointing at a Discord name, `/dreply` to answer Discord messages, and typing shown above the hotbar.
+- **Vanish support** - vanished players are hidden from the player list, player counts and join, leave and death messages.
+- **Fixed** - dropdown ticket panels opened the wrong ticket type, channels given by ID were ignored by some features, and text like `R&D` from Discord changed the chat color.
+
+**Changed:** `/help` is Minecraft's own command again; use `/discordhelp`. The `/discord` alias of `/verify` is gone, so `/discord` always shows the invite. On new installs only the chat bridge, verification and player stats are on. Existing servers keep the features they have on.
 
 ## What's New in 1.3.1
 
@@ -61,6 +74,7 @@ The most comprehensive Discord integration plugin for Minecraft servers. Feature
 - **Player Stats** - Track and display player statistics
 - **Server Status** - Auto-updating status embed in Discord
 - **Moderation** - Ban/kick/mute sync, chat filtering, and report system
+- **Login Linking** - Optionally let only linked players, or players with a Discord role, join
 - **Role Menus** - Button panels that let members pick their own roles
 - **Admin Console** - Execute server commands from Discord
 - **Announcements** - Broadcast to both Discord and Minecraft
@@ -73,8 +87,10 @@ The most comprehensive Discord integration plugin for Minecraft servers. Feature
 1. Download the latest release
 2. Place in your `plugins` folder
 3. Start server to generate config
-4. Configure `config.yml` with your bot token and guild ID
-5. Restart server
+4. Run `/xdiscord setup` in-game or in the console and follow the steps
+5. Run `/setup` in Discord to turn on features and pick their channels and roles
+
+You can also edit `config.yml` yourself:
 
 ```yaml
 discord:
@@ -88,8 +104,8 @@ discord:
 ## Building from source
 
 ```bash
-./gradlew test shadowJar   # release jar:     build/libs/XDiscordUltimate-1.3.1.jar
-./gradlew shadowJar -Pdev  # development jar: build/libs/XDiscordUltimate-1.3.1-DEV.jar
+./gradlew test shadowJar   # release jar:     build/libs/XDiscordUltimate-1.4.0.jar
+./gradlew shadowJar -Pdev  # development jar: build/libs/XDiscordUltimate-1.4.0-DEV.jar
 ```
 
 The `-Pdev` flag appends a `-DEV` suffix to the plugin version so development builds are easy to tell apart from releases. Requires JDK 17 or newer.
@@ -147,7 +163,8 @@ The `-Pdev` flag appends a `-DEV` suffix to the plugin version so development bu
 | `/support [message]` | Open the ticket menu or create a ticket |
 | `/report <player> <reason>` | Report a player |
 | `/stats [player]` | View player statistics |
-| `/help` | Open help menu |
+| `/dreply [#number] <message>` | Answer a Discord message |
+| `/discordhelp` | Open help menu |
 
 ### Admin Commands
 | Command | Description |
@@ -162,6 +179,7 @@ The `-Pdev` flag appends a `-DEV` suffix to the plugin version so development bu
 ### Discord Slash Commands
 | Command | Description |
 |---------|-------------|
+| `/setup` | Choose features, channels and roles |
 | `/verify` | Get verification code |
 | `/status` | Show server status |
 | `/players` | List online players |
@@ -175,6 +193,7 @@ The `-Pdev` flag appends a `-DEV` suffix to the plugin version so development bu
 | `xdiscord.verify` | Use verification | true |
 | `xdiscord.unlink` | Unlink own account | true |
 | `xdiscord.support` | Create tickets | true |
+| `xdiscord.reply` | Answer Discord messages with `/dreply` | true |
 | `xdiscord.report` | Report players | true |
 | `xdiscord.admin` | Admin commands | op |
 | `xdiscord.console` | Console access | false |

@@ -11,13 +11,10 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
 
 public class PlaceholderAPIExpansion extends PlaceholderExpansion {
 
     private final XDiscordUltimate plugin;
-    private static final long TIMEOUT_SECONDS = 1L;
 
     public PlaceholderAPIExpansion(XDiscordUltimate plugin) {
         this.plugin = plugin;
@@ -120,23 +117,12 @@ public class PlaceholderAPIExpansion extends PlaceholderExpansion {
     }
 
     private boolean isVerified(UUID uuid) {
-        try {
-            CompletableFuture<String> future = plugin.getDatabaseManager().getDiscordId(uuid);
-            String discordId = future.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
-            return discordId != null && !discordId.isEmpty();
-        } catch (Exception e) {
-            return false;
-        }
+        return plugin.getAdminUtils().getDiscordId(uuid) != null;
     }
 
     private String getDiscordId(UUID uuid) {
-        try {
-            CompletableFuture<String> future = plugin.getDatabaseManager().getDiscordId(uuid);
-            String discordId = future.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
-            return discordId != null ? discordId : "N/A";
-        } catch (Exception e) {
-            return "N/A";
-        }
+        String discordId = plugin.getAdminUtils().getDiscordId(uuid);
+        return discordId != null ? discordId : "N/A";
     }
 
     private String getDiscordName(UUID uuid) {

@@ -1,10 +1,11 @@
 package com.xreatlabs.xdiscordultimate.modules.voicechannel;
 
+import com.xreatlabs.xdiscordultimate.utils.Vanish;
+import com.xreatlabs.xdiscordultimate.utils.ServerPerformance;
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
 import com.xreatlabs.xdiscordultimate.modules.Module;
 import com.xreatlabs.xdiscordultimate.utils.EmbedUtils;
 import net.dv8tion.jda.api.EmbedBuilder;
-import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.channel.concrete.Category;
 import net.dv8tion.jda.api.entities.channel.concrete.VoiceChannel;
@@ -12,7 +13,6 @@ import net.dv8tion.jda.api.events.guild.voice.GuildVoiceUpdateEvent;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
-import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import net.dv8tion.jda.api.interactions.commands.build.SlashCommandData;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
@@ -197,7 +197,7 @@ public class VoiceChannelModule extends Module {
     }
 
     private EmbedBuilder buildStatusResponseEmbed() {
-        int online = Bukkit.getOnlinePlayers().size();
+        int online = Vanish.visiblePlayers().size();
         int max = Bukkit.getMaxPlayers();
 
         return new EmbedBuilder()
@@ -289,12 +289,12 @@ public class VoiceChannelModule extends Module {
             return;
         }
 
-        int online = Bukkit.getOnlinePlayers().size();
+        int online = Vanish.visiblePlayers().size();
         int max = Bukkit.getMaxPlayers();
         
         // Calculate TPS
-        double tps = getTPS();
-        String tpsStr = String.format("%.1f", tps);
+        double tps = ServerPerformance.tps();
+        String tpsStr = ServerPerformance.formatTps(tps, 1);
         
         // Format the channel name
         String newName = statusChannelFormat
@@ -315,16 +315,6 @@ public class VoiceChannelModule extends Module {
                     }
                 }
             );
-        }
-    }
-
-    private double getTPS() {
-        try {
-            Object server = Bukkit.getServer().getClass().getMethod("getServer").invoke(Bukkit.getServer());
-            double[] tps = (double[]) server.getClass().getField("recentTps").get(server);
-            return Math.min(20.0, tps[0]);
-        } catch (Exception e) {
-            return 20.0;
         }
     }
 

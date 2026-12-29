@@ -52,9 +52,8 @@ info:
   plugin-feature-1: '&7• Discord-Minecraft integration'
   plugin-feature-2: '&7• Player verification system'
   plugin-feature-3: '&7• Report and ticket system'
-  plugin-feature-4: '&7• Voice/TTS features'
   plugin-feature-5: '&7• Admin console access'
-  plugin-help-reminder: '&7Use &b/help &7to open the help GUI again!'
+  plugin-help-reminder: '&7Use &b/discordhelp &7to open the help GUI again!'
 verification:
   code-generated: <gradient:#55FFFF:#5555FF>Verification Code</gradient> &8» &e&l%code%
   code-expired: <gradient:#FF5555:#AA0000>Code Expired!</gradient> &7Generate a new one.
@@ -67,6 +66,12 @@ verification:
   not-linked: <gradient:#FFAA00:#FF5555>Not Linked!</gradient> &7Your account is not linked to Discord.
   unlink-success: <gradient:#55FF55:#00AA00>Accounts Unlinked!</gradient> &7Your Discord account has been unlinked.
   locked-out: <gradient:#FF5555:#AA0000>Too Many Attempts!</gradient> &7Verification locked for &e%seconds%&7s.
+  login-link-required: "<gradient:#55FFFF:#5555FF>Link your Discord account to join</gradient>\n\n&71. Join our Discord &b%invite%\n&72. Type &e/link %code% &7there\n&73. Join again\n\n&8The code works for %minutes% minutes."
+  login-role-required: "&cYou need the Discord role &e%role% &cto join.\n&b%invite%"
+  login-not-in-discord: "&cYou have to be in our Discord server to join.\n&b%invite%"
+  login-discord-offline: "&eThe link to Discord is starting. Please try again in a minute."
+  login-try-later: "&eToo many players are joining. Please try again in a few minutes."
+  login-unlinked: "&eYour Discord account was unlinked. Join again to get a new code."
   kick-message: '<gradient:#FF5555:#AA0000>Verification Required!</gradient>
 
     &7You must verify within &e%minutes% &7minutes!'
@@ -76,6 +81,12 @@ tickets:
   closed: '<gradient:#AAAAAA:#555555>Ticket #%id%</gradient> &7has been closed by &e%by%&7.'
   handled-by: '&8• &7Handled by &f%handled_by%'
   not-found: <gradient:#FF5555:#AA0000>Not Found!</gradient> &7Ticket does not exist.
+  none-open: '&7You have no open tickets. Use &e/support &7to create one.'
+  which-ticket: '&7You have more than one ticket. Use &e/support reply <number> <message>&7. Your tickets: &e/support list'
+  reply-usage: '&eUsage: /support reply [number] <message>'
+  reply-failed: '&cYour reply could not be sent. Please try again.'
+  questions-start: '&7Please answer a few questions for &e%type%&7. Type &ecancel &7to stop.'
+  questions-cancelled: '&7No ticket was created.'
   max-tickets: <gradient:#FFAA00:#FF5555>Limit Reached!</gradient> &7Max open tickets reached.
 support:
   no-message: <gradient:#FF5555:#FFAA00>Missing Message!</gradient> &7Provide a message for your ticket.
@@ -94,6 +105,8 @@ chat:
   discord-to-minecraft: '&8[<gradient:#5555FF:#7289DA>Discord</gradient>&8] &b%user%&8: &f%message%'
   minecraft-to-discord: '**%player%**: %message%'
   filtered: <gradient:#FF5555:#AA0000>Message Blocked!</gradient> &7Chat filter activated.
+  reply-usage: '&eUsage: /dreply [#number] <message>&7. You can also click a Discord name in chat.'
+  reply-not-found: '&cThere is no such Discord message to answer.'
   spam-warning: <gradient:#FFAA00:#FF5555>Slow Down!</gradient> &7Don't spam the chat.
 events:
   player-join: <gradient:#55FF55:#55FFFF>+</gradient> &7%player% joined
@@ -142,7 +155,7 @@ help:
   support: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/support <msg> &8- &7Create ticket'
   stats: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/stats [player] &8- &7View statistics'
   report: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/report <player> <reason> &8- &7Report player'
-  help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/help &8- &7Show this menu'
+  help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/discordhelp &8- &7Show this menu'
 commands:
   verify: Link your Discord account with Minecraft
   support: Create a support ticket for staff assistance

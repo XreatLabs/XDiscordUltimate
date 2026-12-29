@@ -1,5 +1,7 @@
 package com.xreatlabs.xdiscordultimate.discord;
 
+import com.xreatlabs.xdiscordultimate.utils.Vanish;
+import com.xreatlabs.xdiscordultimate.utils.ServerPerformance;
 import net.dv8tion.jda.api.events.StatusChangeEvent;
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
 import com.xreatlabs.xdiscordultimate.modules.announcements.AnnouncementModule;
@@ -26,9 +28,7 @@ import org.bukkit.entity.Player;
 
 import java.time.Instant;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.List;
-import java.util.logging.Level;
 import com.xreatlabs.xdiscordultimate.utils.SchedulerCompat;
 
 public class DiscordListener implements EventListener {
@@ -104,9 +104,21 @@ public class DiscordListener implements EventListener {
 
         String message = event.getMessage().getContentDisplay().trim();
         String prefix = plugin.getConfig().getString("discord.text-command-prefix", "!");
-        if (message.startsWith(prefix)) {
+        if (message.startsWith(prefix) && !isAnsweredByConsole(event)) {
             handleBotCommand(event, prefix);
         }
+    }
+
+    /** Console channels answer commands themselves, so nobody gets two replies. */
+    private boolean isAnsweredByConsole(MessageReceivedEvent event) {
+        String userId = event.getAuthor().getId();
+        com.xreatlabs.xdiscordultimate.modules.botconsole.BotConsoleModule console = plugin.getModuleManager()
+            .getModule(com.xreatlabs.xdiscordultimate.modules.botconsole.BotConsoleModule.class);
+        if (console != null && console.isConsoleChannel(event.getChannel())
+            && plugin.getAdminUtils().isTrustedAdmin(userId)) return true;
+        com.xreatlabs.xdiscordultimate.modules.servercontrol.ServerControlModule control = plugin.getModuleManager()
+            .getModule(com.xreatlabs.xdiscordultimate.modules.servercontrol.ServerControlModule.class);
+        return control != null && control.answers(event.getChannel(), userId);
     }
 
     private void handleDirectMessage(MessageReceivedEvent event) {
@@ -168,7 +180,7 @@ public class DiscordListener implements EventListener {
                 event.getChannel().sendMessageEmbeds(buildPingEmbed(event.getJDA().getGatewayPing()).build()).queue();
                 return true;
             case "tps":
-                event.getChannel().sendMessageEmbeds(buildTpsEmbed(getTPS()).build()).queue();
+                event.getChannel().sendMessageEmbeds(buildTpsEmbed(ServerPerformance.tps()).build()).queue();
                 return true;
             case "stats":
                 handleTextStats(event, args);
@@ -308,7 +320,8 @@ public class DiscordListener implements EventListener {
     }
 
     private void onSlashCommand(SlashCommandInteractionEvent event) {
-        if (event.isAcknowledged()) {
+        // SetupPanel answers /setup
+        if (event.isAcknowledged() || event.getName().equals("setup")) {
             return;
         }
 
@@ -331,7 +344,7 @@ public class DiscordListener implements EventListener {
                 event.replyEmbeds(buildPingEmbed(event.getJDA().getGatewayPing()).build()).queue();
                 break;
             case "tps":
-                event.replyEmbeds(buildTpsEmbed(getTPS()).build()).queue();
+                event.replyEmbeds(buildTpsEmbed(ServerPerformance.tps()).build()).queue();
                 break;
             case "stats":
                 handleSlashStats(event);
@@ -424,6 +437,7 @@ public class DiscordListener implements EventListener {
                 "`/tps` - Show server TPS", false)
             .addField("Account Linking",
                 "`/verify` - Get code to link accounts\n" +
+                "`/link <code>` - Link with the code shown when joining the server\n" +
                 "`/stats [player]` - View player stats", false)
             .addField("Leaderboards & Economy",
                 "`/leaderboard` - View the server leaderboard\n" +
@@ -436,6 +450,7 @@ public class DiscordListener implements EventListener {
                 "`/announcement list` - View scheduled announcements\n" +
                 "`/voicechannels status` - Voice channel status", false)
             .addField("Admin Commands",
+                "`/setup` - Choose features, channels and roles\n" +
                 "`/console <cmd>` - Execute server command\n" +
                 "`/server <subcommand>` - Server management\n" +
                 "`/announce <msg>` - Send announcement\n" +
@@ -447,14 +462,14 @@ public class DiscordListener implements EventListener {
     }
 
     private EmbedBuilder buildStatusEmbed() {
-        int onlinePlayers = Bukkit.getOnlinePlayers().size();
+        int onlinePlayers = Vanish.visiblePlayers().size();
         int maxPlayers = Bukkit.getMaxPlayers();
-        double tps = getTPS();
+        double tps = ServerPerformance.tps();
         Runtime runtime = Runtime.getRuntime();
         long usedMemory = (runtime.totalMemory() - runtime.freeMemory()) / 1024 / 1024;
         long maxMemory = runtime.maxMemory() / 1024 / 1024;
 
-        String tpsStatus = tps >= 19 ? "🟢" : tps >= 15 ? "🟡" : "🔴";
+        String tpsStatus = ServerPerformance.icon(tps);
         String memStatus = (usedMemory * 100 / maxMemory) < 80 ? "🟢" : "🟡";
 
         int barLength = 10;
@@ -468,7 +483,7 @@ public class DiscordListener implements EventListener {
             .setDescription("**Server is online and running smoothly**")
             .addField("Players", "```\n" + playerBar + " " + onlinePlayers + "/" + maxPlayers + "\n```", false)
             .addField("Performance",
-                tpsStatus + " **TPS:** " + String.format("%.1f", tps) + "/20\n" +
+                tpsStatus + " **TPS:** " + ServerPerformance.formatTps(tps, 1) + "/20\n" +
                 memStatus + " **RAM:** " + usedMemory + "MB / " + maxMemory + "MB", true)
             .addField("Worlds",
                 "**Loaded:** " + Bukkit.getWorlds().size() + "\n" +
@@ -478,7 +493,7 @@ public class DiscordListener implements EventListener {
     }
 
     private EmbedBuilder buildPlayerListEmbed() {
-        Collection<? extends Player> players = Bukkit.getOnlinePlayers();
+        List<Player> players = Vanish.visiblePlayers();
 
         if (players.isEmpty()) {
             return new EmbedBuilder()
@@ -514,15 +529,15 @@ public class DiscordListener implements EventListener {
     }
 
     private EmbedBuilder buildTpsEmbed(double tps) {
-        String status = tps >= 19 ? "🟢 Excellent" : tps >= 15 ? "🟡 Good" : "🔴 Low";
-        Color color = tps >= 19 ? EmbedUtils.SUCCESS : tps >= 15 ? EmbedUtils.WARNING : EmbedUtils.ERROR;
+        String status = tps < 0 ? "Not reported by this server" : tps >= 19 ? "🟢 Excellent" : tps >= 15 ? "🟡 Good" : "🔴 Low";
+        Color color = tps < 0 || tps >= 19 ? EmbedUtils.SUCCESS : tps >= 15 ? EmbedUtils.WARNING : EmbedUtils.ERROR;
 
         return new EmbedBuilder()
             .setColor(color)
             .setTitle("Server Performance")
-            .addField("TPS", String.format("%.2f / 20.00", tps), true)
+            .addField("TPS", ServerPerformance.formatTps(tps, 2) + " / 20.00", true)
             .addField("Status", status, true)
-            .addField("MSPT", String.format("%.2fms", 1000.0 / tps), true)
+            .addField("MSPT", ServerPerformance.formatMspt(ServerPerformance.mspt()), true)
             .setTimestamp(Instant.now());
     }
 
@@ -551,7 +566,7 @@ public class DiscordListener implements EventListener {
     private EmbedBuilder buildServerInfoEmbed() {
         String version = Bukkit.getServer().getVersion();
         String bukkitVersion = Bukkit.getBukkitVersion();
-        int onlinePlayers = Bukkit.getOnlinePlayers().size();
+        int onlinePlayers = Vanish.visiblePlayers().size();
         int maxPlayers = Bukkit.getMaxPlayers();
         int pluginCount = Bukkit.getPluginManager().getPlugins().length;
 
@@ -570,20 +585,11 @@ public class DiscordListener implements EventListener {
                 "**Slots:** " + (maxPlayers - onlinePlayers) + " free", true)
             .addField("Worlds",
                 Bukkit.getWorlds().stream()
-                    .map(w -> "• " + w.getName() + " (" + w.getPlayers().size() + ")")
+                    .map(w -> "• " + w.getName() + " (" + w.getPlayers().stream().filter(p -> !Vanish.isVanished(p)).count() + ")")
                     .reduce((a, b) -> a + "\n" + b)
                     .orElse("No worlds"), false)
             .setFooter("XDiscordUltimate", null)
             .setTimestamp(Instant.now());
     }
 
-    private double getTPS() {
-        try {
-            Object server = Bukkit.getServer().getClass().getMethod("getServer").invoke(Bukkit.getServer());
-            double[] tps = (double[]) server.getClass().getField("recentTps").get(server);
-            return tps[0];
-        } catch (Exception e) {
-            return 20.0;
-        }
-    }
 }

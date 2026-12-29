@@ -106,7 +106,7 @@ help:
   stats: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/stats [player] &8- &7ดูสถิติ'
   report: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/report <player> <reason> &8- &7รายงานผู้เล่น'
   must-verify: <gradient:#FFAA00:#FF5555>ต้องมีการยืนยัน!</gradient> &7คุณต้องยืนยันบัญชี Discord เพื่อรายงานผู้เล่น ใช้ &e/verify &7ใน Discord
-  help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/help &8- &7แสดงเมนูนี้'
+  help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/discordhelp &8- &7แสดงเมนูนี้'
 commands:
   verify: เชื่อมโยงบัญชี Discord ของคุณกับ Minecraft
   support: สร้างตั๋วสนับสนุนเพื่อความช่วยเหลือจากเจ้าหน้าที่

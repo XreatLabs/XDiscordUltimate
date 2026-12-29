@@ -28,6 +28,8 @@ public class XDiscordUltimate extends JavaPlugin {
     private HelpGUI helpGUI;
     private ConsoleAppender consoleAppender;
     private long startTime;
+    private java.util.concurrent.CompletableFuture<Boolean> connecting;
+    private boolean startAnnounced;
 
     private Object luckPerms;
     private boolean luckPermsEnabled;
@@ -69,6 +71,9 @@ public class XDiscordUltimate extends JavaPlugin {
             BundledAdminCleaner.markDone(this);
         }
         BundledAdminCleaner.clean(this);
+        if (!newInstall) {
+            ConfigUpdater.update(this);
+        }
         configManager = new ConfigManager(this);
         messageManager = new MessageManager(this);
 
@@ -86,33 +91,19 @@ public class XDiscordUltimate extends JavaPlugin {
             return;
         }
 
+        // Another server may use the same database, so read the links again now and then
+        SchedulerCompat.runTaskTimerAsync(this, () -> {
+            try {
+                databaseManager.refreshLinks();
+            } catch (java.sql.SQLException e) {
+                getLogger().warning("Could not refresh linked accounts: " + e.getMessage());
+            }
+        }, 6000L, 6000L);
+
         moduleManager = new ModuleManager(this);
         moduleManager.loadModules();
 
-        discordManager = new DiscordManager(this);
-        discordManager.initialize().thenAccept(success -> {
-            if (success) {
-                SchedulerCompat.runTask(this, () -> {
-                    moduleManager.onDiscordReady();
-                    getLogger().info("All modules notified of Discord ready state");
-
-                    com.xreatlabs.xdiscordultimate.modules.chatbridge.ChatBridgeModule chatBridge =
-                        moduleManager.getModule(com.xreatlabs.xdiscordultimate.modules.chatbridge.ChatBridgeModule.class);
-                    if (chatBridge != null && chatBridge.isEnabled()) {
-                        SchedulerCompat.runTaskLater(this, chatBridge::sendServerStartMessage, 40L);
-                    }
-                });
-
-                if (getConfig().getBoolean("discord-console.enabled", true)) {
-                    consoleAppender = new ConsoleAppender(this);
-                    consoleAppender.start();
-                    org.apache.logging.log4j.core.Logger rootLogger = (org.apache.logging.log4j.core.Logger) org.apache.logging.log4j.LogManager.getRootLogger();
-                    rootLogger.addAppender(consoleAppender);
-                }
-            } else {
-                getLogger().severe("Failed to initialize Discord bot! Check your bot token, guild ID, and gateway intents.");
-            }
-        });
+        connectDiscord();
 
         helpGUI = new HelpGUI(this);
 
@@ -139,10 +130,6 @@ public class XDiscordUltimate extends JavaPlugin {
             }
         }
 
-        if (getConfig().getBoolean("integrations.luckperms-role-sync.enabled", false)) {
-            luckPermsRoleSync = com.xreatlabs.xdiscordultimate.integrations.LuckPermsRoleSync.start(this);
-        }
-
         getLogger().info("XDiscordUltimate v" + getDescription().getVersion() + " has been enabled!");
 
         if (getConfig().getBoolean("general.check-updates", true)) {
@@ -150,17 +137,90 @@ public class XDiscordUltimate extends JavaPlugin {
         }
     }
 
+    private java.util.concurrent.CompletableFuture<Boolean> connectDiscord() {
+        discordManager = new DiscordManager(this);
+        connecting = discordManager.initialize().thenApply(success -> {
+            if (!success) {
+                getLogger().severe("The Discord bot is offline. Fix the problem above and run /xdiscord reconnect, or run /xdiscord setup.");
+                return false;
+            }
+            SchedulerCompat.runTask(this, () -> {
+                moduleManager.onDiscordReady();
+                getLogger().info("All modules notified of Discord ready state");
+
+                com.xreatlabs.xdiscordultimate.modules.chatbridge.ChatBridgeModule chatBridge =
+                    moduleManager.getModule(com.xreatlabs.xdiscordultimate.modules.chatbridge.ChatBridgeModule.class);
+                if (chatBridge != null && chatBridge.isEnabled() && !startAnnounced) {
+                    SchedulerCompat.runTaskLater(this, chatBridge::sendServerStartMessage, 40L);
+                }
+                startAnnounced = true;
+                restartRoleSync();
+            });
+
+            if (getConfig().getBoolean("discord-console.enabled", true)) {
+                consoleAppender = new ConsoleAppender(this);
+                consoleAppender.start();
+                ((org.apache.logging.log4j.core.Logger) org.apache.logging.log4j.LogManager.getRootLogger())
+                    .addAppender(consoleAppender);
+            }
+            return true;
+        });
+        return connecting;
+    }
+
+    /**
+     * Connect again with the current config, for example after the bot token changed. Must run on
+     * the server thread. The result is false when the bot could not connect.
+     */
+    public java.util.concurrent.CompletableFuture<Boolean> reconnectDiscord() {
+        if (connecting != null && !connecting.isDone()) {
+            // Changing the token while the old one is still connecting would leave two bots running
+            return connecting.handle((result, failure) -> null)
+                .thenCompose(done -> {
+                    java.util.concurrent.CompletableFuture<Boolean> result = new java.util.concurrent.CompletableFuture<>();
+                    SchedulerCompat.runTask(this, () -> reconnectDiscord().whenComplete((connected, failure) -> {
+                        if (failure != null) result.completeExceptionally(failure);
+                        else result.complete(connected);
+                    }));
+                    return result;
+                });
+        }
+        stopConsoleAppender();
+        stopRoleSync();
+        moduleManager.disableModules();
+        discordManager.shutdown();
+        reloadConfig();
+        configManager.reload();
+        adminUtils.reload();
+        moduleManager.enableModules();
+        return connectDiscord();
+    }
+
+    private void restartRoleSync() {
+        stopRoleSync();
+        if (getConfig().getBoolean("integrations.luckperms-role-sync.enabled", false)) {
+            luckPermsRoleSync = com.xreatlabs.xdiscordultimate.integrations.LuckPermsRoleSync.start(this);
+        }
+    }
+
+    private void stopRoleSync() {
+        if (luckPermsRoleSync != null) luckPermsRoleSync.stop();
+        luckPermsRoleSync = null;
+    }
+
+    private void stopConsoleAppender() {
+        if (consoleAppender == null) return;
+        consoleAppender.stop();
+        ((org.apache.logging.log4j.core.Logger) org.apache.logging.log4j.LogManager.getRootLogger())
+            .removeAppender(consoleAppender);
+        consoleAppender = null;
+    }
+
     @Override
     public void onDisable() {
-        if (luckPermsRoleSync != null) {
-            luckPermsRoleSync.stop();
-        }
+        stopRoleSync();
 
-        if (consoleAppender != null) {
-            consoleAppender.stop();
-            org.apache.logging.log4j.core.Logger rootLogger = (org.apache.logging.log4j.core.Logger) org.apache.logging.log4j.LogManager.getRootLogger();
-            rootLogger.removeAppender(consoleAppender);
-        }
+        stopConsoleAppender();
 
         if (moduleManager != null) {
             com.xreatlabs.xdiscordultimate.modules.chatbridge.ChatBridgeModule chatBridge =
@@ -204,11 +264,12 @@ public class XDiscordUltimate extends JavaPlugin {
         registerCommand("announce", new AnnounceCommand(this));
         registerCommand("discordconsole", new DiscordConsoleCommand(this));
         registerCommand("report", new ReportCommand(this));
-        registerCommand("help", new HelpCommand(this));
+        registerCommand("discordhelp", new HelpCommand(this));
         registerCommand("stats", new StatsCommand(this));
         registerCommand("discord", new DiscordCommand(this));
         registerCommand("embed", new EmbedCommand(this));
         registerCommand("welcomedm", new WelcomeDMCommand(this));
+        registerCommand("dreply", new DiscordReplyCommand(this));
         registerCommand("language", new LanguageCommand(this));
     }
 
@@ -278,6 +339,7 @@ public class XDiscordUltimate extends JavaPlugin {
 
         if (discordManager != null && discordManager.isReady()) {
             discordManager.updateActivity();
+            restartRoleSync();
             getLogger().info("Discord bot activity updated.");
         }
 

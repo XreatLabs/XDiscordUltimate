@@ -66,7 +66,13 @@ public class ModuleManager {
         registerModule("whitelist", new WhitelistModule(plugin));
         registerModule("role-menus", new com.xreatlabs.xdiscordultimate.modules.roles.RoleMenuModule(plugin));
 
-        // Enable modules based on configuration
+        enableModules();
+    }
+
+    /**
+     * Start every module that is turned on in the config.
+     */
+    public void enableModules() {
         for (Map.Entry<String, Module> entry : modules.entrySet()) {
             String moduleName = entry.getKey();
             Module module = entry.getValue();

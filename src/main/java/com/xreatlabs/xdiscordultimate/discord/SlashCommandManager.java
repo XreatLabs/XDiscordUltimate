@@ -127,6 +127,7 @@ public class SlashCommandManager {
             .addOption(net.dv8tion.jda.api.interactions.commands.OptionType.STRING, "title", "Optional title for the announcement", false));
         commands.add(net.dv8tion.jda.api.interactions.commands.build.Commands.slash("online", "Quick view of who's online"));
         commands.add(net.dv8tion.jda.api.interactions.commands.build.Commands.slash("info", "Show plugin info and version"));
+        commands.add(SetupPanel.command());
         return commands;
     }
 

@@ -52,9 +52,8 @@ info:
   plugin-feature-1: '&7• Integración Discord-Minecraft'
   plugin-feature-2: '&7• Sistema de verificación de jugadores'
   plugin-feature-3: '&7• Sistema de reportes y tickets'
-  plugin-feature-4: '&7• Funciones de voz/TTS'
   plugin-feature-5: '&7• Acceso a consola de admin'
-  plugin-help-reminder: '&7¡Usa &b/help &7para abrir el menú de ayuda de nuevo!'
+  plugin-help-reminder: '&7¡Usa &b/discordhelp &7para abrir el menú de ayuda de nuevo!'
 verification:
   code-generated: <gradient:#55FFFF:#5555FF>Código de Verificación</gradient> &8» &e&l%code%
   code-expired: <gradient:#FF5555:#AA0000>¡Código Expirado!</gradient> &7Genera uno nuevo.
@@ -125,7 +124,7 @@ help:
   support: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/support <msg> &8- &7Crear ticket'
   stats: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/stats [player] &8- &7Ver estadísticas'
   report: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/report <player> <reason> &8- &7Reportar jugador'
-  help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/help &8- &7Mostrar este menú'
+  help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/discordhelp &8- &7Mostrar este menú'
 commands:
   verify: Vincula tu cuenta de Discord con Minecraft
   support: Crea un ticket de soporte para asistencia del staff

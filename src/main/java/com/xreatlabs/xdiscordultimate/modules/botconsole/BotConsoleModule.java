@@ -1,13 +1,13 @@
 package com.xreatlabs.xdiscordultimate.modules.botconsole;
 
+import com.xreatlabs.xdiscordultimate.utils.Vanish;
+import com.xreatlabs.xdiscordultimate.utils.ServerPerformance;
 import com.xreatlabs.xdiscordultimate.XDiscordUltimate;
 import com.xreatlabs.xdiscordultimate.modules.Module;
 import com.xreatlabs.xdiscordultimate.utils.CommandLogFilter;
 import com.xreatlabs.xdiscordultimate.utils.ConsoleCommandRunner;
 import com.xreatlabs.xdiscordultimate.utils.EmbedUtils;
 import net.dv8tion.jda.api.EmbedBuilder;
-import net.dv8tion.jda.api.Permission;
-import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
@@ -15,7 +15,6 @@ import net.dv8tion.jda.api.hooks.ListenerAdapter;
 import com.xreatlabs.xdiscordultimate.modules.verification.VerificationModule;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.Commands;
-import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import net.dv8tion.jda.api.interactions.commands.build.SlashCommandData;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
 import org.apache.logging.log4j.Level;
@@ -26,13 +25,11 @@ import org.apache.logging.log4j.core.appender.AbstractAppender;
 import org.apache.logging.log4j.core.config.Property;
 import org.apache.logging.log4j.core.layout.PatternLayout;
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 
 import java.time.Instant;
 import java.util.*;
 import java.util.List;
 import java.util.concurrent.*;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -41,7 +38,6 @@ public class BotConsoleModule extends Module {
     private ConsoleListener consoleListener;
     private ConsoleAppender consoleAppender;
     private String consoleChannelName;
-    private boolean enableConsoleInput;
     private boolean enableLogStreaming;
     private int maxLogLines;
     
@@ -119,13 +115,11 @@ public class BotConsoleModule extends Module {
         
         if (config != null) {
             consoleChannelName = config.getString("console-channel", "bot-console");
-            enableConsoleInput = !config.getBoolean("allow-dm", false); // inverted - if allow-dm is false, console input is enabled
             enableLogStreaming = true;
             maxLogLines = 10;
         } else {
             warning("Config section not found, using defaults");
             consoleChannelName = "bot-console";
-            enableConsoleInput = true;
             enableLogStreaming = true;
             maxLogLines = 10;
         }
@@ -447,13 +441,19 @@ public class BotConsoleModule extends Module {
         @Override
         public void onMessageReceived(MessageReceivedEvent event) {
             if (event.getAuthor().isBot()) return;
-            TextChannel consoleChannel = getConsoleChannel();
-            if (consoleChannel == null || !event.getChannel().getId().equals(consoleChannel.getId())) return;
-            if (!enableConsoleInput) return;
-            
+            if (!isConsoleChannel(event.getChannel())) return;
+
+            // People also chat here when the console and the chat bridge share a channel
+            boolean shared = isChatChannel(event.getChannel());
+            String command = getCommandFromMessage(event.getMessage().getContentRaw());
+            if (shared && command == null) return;
+
             // Check permissions - Discord user must be in adminIDs list
             String userId = event.getAuthor().getId();
             if (!plugin.getAdminUtils().isTrustedAdmin(userId)) {
+                // Server Control answers people who only have the control role
+                if (shared || (plugin.getModuleManager().isModuleActive("server-control")
+                    && plugin.getAdminUtils().hasControlRole(userId))) return;
                 event.getMessage().reply("❌ You don't have permission to use console commands!\n" +
                     "Only trusted administrators can access the console.").queue();
                 
@@ -485,8 +485,6 @@ public class BotConsoleModule extends Module {
             
             String message = event.getMessage().getContentRaw();
             
-            // Check for command prefix
-            String command = getCommandFromMessage(message);
             if (command != null) {
                 // Handle special commands
                 handleSpecialCommand(event, command);
@@ -884,28 +882,28 @@ public class BotConsoleModule extends Module {
     }
     
     private void sendTpsInfo(MessageReceivedEvent event) {
-        double tps = getTPS();
-        String status = tps >= 19 ? "🟢" : tps >= 15 ? "🟡" : "🔴";
+        double tps = ServerPerformance.tps();
+        String status = ServerPerformance.icon(tps);
         
         EmbedBuilder embed = new EmbedBuilder()
-            .setColor(tps >= 19 ? EmbedUtils.SUCCESS : tps >= 15 ? EmbedUtils.WARNING : EmbedUtils.ERROR)
+            .setColor(tps < 0 || tps >= 19 ? EmbedUtils.SUCCESS : tps >= 15 ? EmbedUtils.WARNING : EmbedUtils.ERROR)
             .setTitle("Server Performance")
-            .addField("TPS", status + " " + String.format("%.2f", tps) + "/20.0", true)
-            .addField("MSPT", String.format("%.2f", 1000.0 / tps) + "ms", true)
+            .addField("TPS", status + " " + ServerPerformance.formatTps(tps, 2) + "/20.0", true)
+            .addField("MSPT", ServerPerformance.formatMspt(ServerPerformance.mspt()), true)
             .setTimestamp(Instant.now());
         
         event.getMessage().replyEmbeds(embed.build()).queue();
     }
     
     private void sendTpsInfoSlash(SlashCommandInteractionEvent event) {
-        double tps = getTPS();
-        String status = tps >= 19 ? "🟢" : tps >= 15 ? "🟡" : "🔴";
+        double tps = ServerPerformance.tps();
+        String status = ServerPerformance.icon(tps);
         
         EmbedBuilder embed = new EmbedBuilder()
-            .setColor(tps >= 19 ? EmbedUtils.SUCCESS : tps >= 15 ? EmbedUtils.WARNING : EmbedUtils.ERROR)
+            .setColor(tps < 0 || tps >= 19 ? EmbedUtils.SUCCESS : tps >= 15 ? EmbedUtils.WARNING : EmbedUtils.ERROR)
             .setTitle("Server Performance")
-            .addField("TPS", status + " " + String.format("%.2f", tps) + "/20.0", true)
-            .addField("MSPT", String.format("%.2f", 1000.0 / tps) + "ms", true)
+            .addField("TPS", status + " " + ServerPerformance.formatTps(tps, 2) + "/20.0", true)
+            .addField("MSPT", ServerPerformance.formatMspt(ServerPerformance.mspt()), true)
             .setTimestamp(Instant.now());
         
         event.replyEmbeds(embed.build()).queue();
@@ -964,7 +962,7 @@ public class BotConsoleModule extends Module {
         
         if (!players.isEmpty()) {
             String playerList = players.stream()
-                .map(p -> "• " + p.getName() + " (" + p.getWorld().getName() + ")")
+                .map(p -> "• " + p.getName() + " (" + p.getWorld().getName() + ")" + (Vanish.isVanished(p) ? " - vanished" : ""))
                 .collect(Collectors.joining("\n"));
             
             embed.addField("Players", playerList, false);
@@ -984,7 +982,7 @@ public class BotConsoleModule extends Module {
         
         if (!players.isEmpty()) {
             String playerList = players.stream()
-                .map(p -> "• " + p.getName() + " (" + p.getWorld().getName() + ")")
+                .map(p -> "• " + p.getName() + " (" + p.getWorld().getName() + ")" + (Vanish.isVanished(p) ? " - vanished" : ""))
                 .collect(Collectors.joining("\n"));
             
             embed.addField("Players", playerList, false);
@@ -1109,26 +1107,23 @@ public class BotConsoleModule extends Module {
         return isEnabled() && enableLogStreaming && channel.equals(getConsoleChannel());
     }
 
+    /** Whether messages in this channel are console commands. */
+    public boolean isConsoleChannel(net.dv8tion.jda.api.entities.channel.Channel channel) {
+        return isEnabled() && com.xreatlabs.xdiscordultimate.discord.DiscordManager.isChannel(channel, consoleChannelName);
+    }
+
+    private boolean isChatChannel(net.dv8tion.jda.api.entities.channel.Channel channel) {
+        com.xreatlabs.xdiscordultimate.modules.chatbridge.ChatBridgeModule chat = plugin.getModuleManager()
+            .getModule(com.xreatlabs.xdiscordultimate.modules.chatbridge.ChatBridgeModule.class);
+        return chat != null && chat.isEnabled() && chat.isChatChannel(channel);
+    }
+
     private TextChannel getConsoleChannel() {
         if (plugin.getDiscordManager() == null || !plugin.getDiscordManager().isReady()) {
             return null;
         }
         
         return plugin.getDiscordManager().findTextChannel(consoleChannelName);
-    }
-    
-    private double getTPS() {
-        try {
-            Object minecraftServer = Bukkit.getServer().getClass()
-                .getMethod("getServer").invoke(Bukkit.getServer());
-            
-            double[] recentTps = (double[]) minecraftServer.getClass()
-                .getField("recentTps").get(minecraftServer);
-            
-            return recentTps[0];
-        } catch (Exception e) {
-            return 20.0;
-        }
     }
     
     private void sendHelpMessage(MessageReceivedEvent event) {

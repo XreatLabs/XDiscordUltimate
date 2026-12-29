@@ -106,7 +106,7 @@ help:
   stats: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/stats [player] &8- &7Просмотреть статистику'
   report: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/report <player> <reason> &8- &7Пожаловаться на игрока'
   must-verify: <gradient:#FFAA00:#FF5555>Требуется Верификация!</gradient> &7Вам нужно верифицировать аккаунт Discord, чтобы жаловаться на игроков. Используйте &e/verify &7в Discord.
-  help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/help &8- &7Показать это меню'
+  help: '  <gradient:#55FF55:#55FFFF>▸</gradient> &e/discordhelp &8- &7Показать это меню'
 commands:
   verify: Привяжите ваш аккаунт Discord с Minecraft
   support: Создайте тикет поддержки для помощи персонала

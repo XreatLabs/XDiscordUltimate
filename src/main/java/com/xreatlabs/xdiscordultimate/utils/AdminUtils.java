@@ -123,33 +123,17 @@ public class AdminUtils {
     }
     
     /**
-     * Get Discord user ID from a Minecraft UUID
-     * @param uuid The Minecraft UUID
-     * @return Discord user ID or null if not linked
+     * Get the linked Discord user ID from memory, or null if not linked
      */
     public String getDiscordId(UUID uuid) {
-        try {
-            // Get from database
-            return plugin.getDatabaseManager().getDiscordId(uuid).get();
-        } catch (Exception e) {
-            plugin.getLogger().log(Level.WARNING, "Error getting Discord ID for UUID " + uuid, e);
-            return null;
-        }
+        return plugin.getDatabaseManager().links().discordId(uuid);
     }
     
     /**
-     * Get Minecraft UUID from Discord user ID
-     * @param discordId The Discord user ID
-     * @return Minecraft UUID or null if not linked
+     * Get the linked Minecraft UUID from memory, or null if not linked
      */
     public UUID getMinecraftUUID(String discordId) {
-        try {
-            // Get from database
-            return plugin.getDatabaseManager().getMinecraftUuid(discordId).get();
-        } catch (Exception e) {
-            plugin.getLogger().log(Level.WARNING, "Error getting UUID for Discord ID " + discordId, e);
-            return null;
-        }
+        return plugin.getDatabaseManager().links().player(discordId);
     }
     
     /**

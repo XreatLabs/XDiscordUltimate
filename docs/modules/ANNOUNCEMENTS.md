@@ -8,7 +8,7 @@ Keys under `features.announcements`:
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `enabled` | `true` | Enables the module. |
+| `enabled` | `false` | Enables the module. |
 | `default-channel` | `"announcements"` | Discord channel used for announcements. |
 | `send-to-discord` | `false` | When true, announcements are posted to Discord as embeds. |
 | `boss-bar.enabled` | `true` | Show each announcement on a boss bar for its duration. |
